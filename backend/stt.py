@@ -4,6 +4,7 @@ from io import BytesIO
 import requests
 from dotenv import load_dotenv
 
+from . import config
 from .audio import (
     AudioConversionError,
     AudioInputError,
@@ -46,14 +47,14 @@ def transcribe(audio_bytes: bytes, mime_type: str) -> str:
         raise STTInvalidAudioError(str(error)) from error
 
     load_dotenv()
-    api_key = os.getenv("PRISMA_API_KEY")
+    api_key = config.get_optional_env("PRISMA_API_KEY")
     if not api_key:
         raise STTConfigurationError("Speech recognition is not configured")
 
-    base_url = os.getenv(
+    base_url = config.get_optional_env(
         "PRISMA_BASE_URL",
-        "https://api.vachana.ai/stt/v3",
-    )
+        config.DEFAULT_PRISMA_BASE_URL,
+    ) or config.DEFAULT_PRISMA_BASE_URL
     try:
         response = requests.post(
             base_url,

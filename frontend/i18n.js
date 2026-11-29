@@ -60,6 +60,14 @@ export const t = {
   paymentEn: "Payment",
   confirm: "అవును",
   confirmEn: "Confirm",
+  correct: "మార్చు",
+  correctEn: "Correct",
+  saveCorrection: "మార్పు సేవ్ చేయండి",
+  saveCorrectionEn: "Apply Change",
+  cancelCorrection: "వెనుకకు",
+  cancelCorrectionEn: "Back",
+  correctError: "మార్పు సేవ్ చేయడంలో సమస్య.",
+  correctErrorEn: "Could not update pending entry.",
   cancel: "వద్దు",
   cancelEn: "Cancel",
   confirming: "నిర్ధారిస్తున్నాను...",
@@ -77,6 +85,36 @@ export const t = {
   creatingCustomer: "కస్టమర్ సృష్టిస్తున్నాను...",
   createCustomerError: "కస్టమర్ సృష్టించడంలో సమస్య.",
   createCustomerErrorEn: "Problem creating customer.",
+
+  // Clarification
+  clarifyTitle: "మరింత వివరం అవసరం",
+  clarifyTitleEn: "More details needed",
+  clarifyAmountAsk: "ఎంత మొత్తం నమోదు చేయాలి?",
+  clarifyAmountAskEn: "What amount should I record?",
+  clarifyCustomerAsk: "ఈ లావాదేవీ ఏ కస్టమర్ కోసం?",
+  clarifyCustomerAskEn: "Which customer is this transaction for?",
+  clarifyUndoCustomerAsk: "ఏ కస్టమర్ చివరి లావాదేవీని రద్దు చేయాలి?",
+  clarifyUndoCustomerAskEn: "Which customer's last transaction would you like to undo?",
+  clarifyAmountPlaceholder: "ఉదా: 250 లేదా ఐదు వందల",
+  clarifyCustomerPlaceholder: "ఉదా: రాము",
+  clarifySubmit: "పంపండి",
+  clarifySubmitEn: "Submit",
+  emptyClarification: "దయచేసి వివరాలు నమోదు చేయండి",
+  emptyClarificationEn: "Please enter the missing detail",
+
+  // Customer disambiguation
+  disambiguateTitle: "కస్టమర్‌ను ఎంచుకోండి",
+  disambiguateTitleEn: "Select Customer",
+  disambiguateAsk: "మీరు ఏ కస్టమర్ గురించి చెప్పారు?",
+  disambiguateAskEn: "Which customer did you mean?",
+  disambiguateSelectError: "కస్టమర్ ఎంపిక విఫలమైంది. మళ్లీ ప్రయత్నించండి.",
+  disambiguateSelectErrorEn: "Customer selection failed. Please try again.",
+  pendingExpired: "ఈ పెండింగ్ లావాదేవీ గడువు ముగిసింది.",
+  pendingExpiredEn: "This pending transaction has expired.",
+  alreadyCanceled: "ఈ లావాదేవీ ఇప్పటికే రద్దు చేయబడింది.",
+  alreadyCanceledEn: "This transaction has already been cancelled.",
+  alreadyConfirmed: "ఈ లావాదేవీ ఇప్పటికే నిర్ధారించబడింది.",
+  alreadyConfirmedEn: "This transaction has already been confirmed.",
 
   // Success / error
   success: "విజయవంతమైంది!",
@@ -96,11 +134,11 @@ export const t = {
   audioPlaybackError: "ఆడియో ప్లే చేయబోయింది.",
   audioPlaybackErrorEn: "Could not play audio.",
 
-  // Customer list
+  // Customer list & management
   customers: "కస్టమర్‌లు",
   customersEn: "Customers",
-  searchCustomers: "కస్టమర్ వెతకండి...",
-  searchCustomersEn: "Search customers...",
+  searchCustomers: "పేరు లేదా ఫోన్ వెతకండి...",
+  searchCustomersEn: "Search by name or phone...",
   noCustomers: "కస్టమర్‌లు లేరు",
   noCustomersEn: "No customers",
   noMatch: "పేరు దొరకలేదు",
@@ -111,6 +149,97 @@ export const t = {
   balanceEn: "Balance",
   noDues: "బాకీ లేదు",
   noDuesEn: "No dues",
+  addCustomer: "కొత్త కస్టమర్",
+  addCustomerEn: "Add Customer",
+  editCustomer: "కస్టమర్ వివరాలు సవరించు",
+  editCustomerEn: "Edit Customer",
+  saveCustomer: "సేవ్ చేయి",
+  saveCustomerEn: "Save",
+  customerNameRequired: "దయచేసి కస్టమర్ పేరు నమోదు చేయండి.",
+  customerNameRequiredEn: "Please enter the customer name.",
+  customerSaved: "కస్టమర్ జోడించబడింది.",
+  customerSavedEn: "Customer added.",
+  customerUpdated: "కస్టమర్ వివరాలు అప్‌డేట్ అయ్యాయి.",
+  customerUpdatedEn: "Customer details updated.",
+  customerArchivedMsg: "కస్టమర్ ఆర్కైవ్ చేయబడ్డారు.",
+  customerArchivedMsgEn: "Customer archived.",
+  customerReactivatedMsg: "కస్టమర్ తిరిగి యాక్టివేట్ అయ్యారు.",
+  customerReactivatedMsgEn: "Customer reactivated.",
+  similarCustomersWarning: "ఇదే విధమైన పేర్లు ఇప్పటికే ఉన్నాయి:",
+  similarCustomersWarningEn: "Similar customer names already exist:",
+  duplicateCustomerError: "ఈ పేరుతో కస్టమర్ ఇప్పటికే ఉన్నారు.",
+  duplicateCustomerErrorEn: "A customer with this name already exists.",
+  createAnyway: "అయినా వేరే కస్టమర్‌గా సేవ్ చేయి",
+  createAnywayEn: "Save as separate customer anyway",
+  viewExisting: "వివరాలు చూడు",
+  viewExistingEn: "View",
+  archiveCustomer: "ఆర్కైవ్",
+  archiveCustomerEn: "Archive",
+  reactivateCustomer: "యాక్టివేట్",
+  reactivateCustomerEn: "Reactivate",
+  archivedBadge: "ఆర్కైవ్ · Archived",
+
+  // Purchase / restock list
+  purchaseListTitle: "కొనుగోలు జాబితా",
+  purchaseListEn: "Purchase List",
+  purchaseEmpty: "కొనుగోలు జాబితాలో వస్తువులు లేవు",
+  purchaseEmptyEn: "No pending restock items",
+  purchaseItemSaved: "కొనుగోలు జాబితాలో వస్తువు చేర్చబడింది.",
+  purchaseItemSavedEn: "Added to purchase list.",
+  purchaseItemRequired: "దయచేసి వస్తువు పేరు నమోదు చేయండి.",
+  purchaseItemRequiredEn: "Please enter the item name.",
+  purchaseDoneBtn: "కొన్నాను",
+  purchaseDoneBtnEn: "Purchased",
+  purchaseEditBtnEn: "Edit",
+  purchaseCancelBtnEn: "Cancel",
+  purchaseItemUpdated: "కొనుగోలు వివరాలు అప్‌డేట్ అయ్యాయి.",
+  purchaseItemUpdatedEn: "Purchase item updated.",
+  purchaseMarkedPurchased: "కొనుగోలు పూర్తయింది.",
+  purchaseMarkedPurchasedEn: "Marked as purchased.",
+  purchaseMarkedCancelled: "కొనుగోలు రద్దు చేయబడింది.",
+  purchaseMarkedCancelledEn: "Purchase item cancelled.",
+  purchaseStatusPending: "Pending",
+  purchaseStatusCompleted: "Purchased",
+  purchaseStatusCancelled: "Cancelled",
+  purchaseDuplicateTitle: "ఇప్పటికే కొనుగోలు జాబితాలో ఉంది",
+  purchaseDuplicateTitleEn: "Already on Purchase List",
+  purchaseUpdateExisting: "ఉన్నదాన్ని అప్‌డేట్ చేయి",
+  purchaseUpdateExistingEn: "Update Existing",
+  purchaseAddAnother: "కొత్తది చేర్చు",
+  purchaseAddAnotherEn: "Add Another Entry",
+
+  // Customer orders
+  ordersEmpty: "ప్రస్తుతం ఆర్డర్లు లేవు",
+  ordersEmptyEn: "No customer orders yet",
+  orderSaved: "కస్టమర్ ఆర్డర్ నమోదైంది.",
+  orderSavedEn: "Customer order recorded.",
+  orderUpdated: "ఆర్డర్ వివరాలు అప్‌డేట్ అయ్యాయి.",
+  orderUpdatedEn: "Order updated.",
+  orderCancelled: "ఆర్డర్ రద్దు చేయబడింది.",
+  orderCancelledEn: "Order cancelled.",
+  orderDetailsBtnEn: "Details",
+  orderEditBtnEn: "Edit",
+  orderCancelBtnEn: "Cancel",
+  orderCustomerRequired: "దయచేసి కస్టమర్‌ను ఎంచుకోండి.",
+  orderCustomerRequiredEn: "Please select a customer.",
+  orderItemRequired: "కనీసం ఒక వస్తువు మరియు పరిమాణం నమోదు చేయండి.",
+  orderItemRequiredEn: "Please enter at least one item and quantity.",
+  phoneLabel: "ఫోన్",
+  notesLabel: "గమనికలు",
+  addCredit: "అప్పు రాయి",
+  addCreditEn: "Add Credit",
+  addPayment: "చెల్లింపు నమోదు",
+  addPaymentEn: "Add Payment",
+  creditAmountRequired: "దయచేసి సరైన మొత్తం నమోదు చేయండి.",
+  creditAmountRequiredEn: "Please enter a valid positive amount.",
+  creditSaved: "అప్పు నమోదైంది.",
+  creditSavedEn: "Credit entry recorded.",
+  creditSaveError: "అప్పు నమోదు విఫలమైంది.",
+  creditSaveErrorEn: "Could not record credit entry.",
+  paymentSaved: "చెల్లింపు నమోదైంది.",
+  paymentSavedEn: "Payment entry recorded.",
+  paymentSaveError: "చెల్లింపు నమోదు విఫలమైంది.",
+  paymentSaveErrorEn: "Could not record payment entry.",
 
   // Ledger
   ledger: "లెడ్జర్",
@@ -198,16 +327,19 @@ export function formatDateShortTe(iso) {
 export function formatRupees(n) {
   if (n === null || n === undefined || n === "") return "₹0";
   const num = Number(n);
-  if (Number.isNaN(num)) return "₹0";
-  // Indian numbering uses lakhs/crores grouping.
+  if (!Number.isFinite(num)) return "₹0";
+  // Indian numbering uses lakhs/crores grouping, keeping paise only when non-zero.
   const sign = num < 0 ? "-" : "";
-  const abs = Math.abs(Math.round(num));
-  const str = abs.toString();
+  const totalPaise = Math.round(Math.abs(num) * 100);
+  const whole = Math.floor(totalPaise / 100);
+  const paise = totalPaise % 100;
+  const str = whole.toString();
   let last3 = str.slice(-3);
-  let other = str.slice(0, -3);
+  const other = str.slice(0, -3);
   if (other) {
     last3 = "," + last3;
   }
   const formatted = other.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + last3;
-  return `${sign}₹${formatted}`;
+  const paiseSuffix = paise ? `.${String(paise).padStart(2, "0")}` : "";
+  return `${sign}₹${formatted}${paiseSuffix}`;
 }

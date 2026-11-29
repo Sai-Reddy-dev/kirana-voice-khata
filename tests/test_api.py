@@ -474,3 +474,326 @@ def test_internal_database_errors_are_not_returned_to_clients(
     assert "private database path" not in response.text
     assert "internal query" not in response.text
     assert "Traceback" not in response.text
+
+
+def test_text_clarification_flow_for_missing_amount_and_confirmation(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    customer_id = ledger.add_customer("Sita")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(customer_name="Sita", amount=None, amount_ambiguous=False),
+    )
+
+    initial = client.post("/api/text", json={"text": "Sita bought rice on credit"})
+    assert initial.status_code == 200
+    assert initial.json()["status"] == "clarification_required"
+    pending_id = initial.json()["pending_id"]
+
+    clarified = client.post(
+        "/api/text",
+        json={"text": "250", "pending_id": pending_id},
+    )
+    assert clarified.status_code == 200
+    assert clarified.json()["status"] == "confirmation_required"
+    assert clarified.json()["pending_id"] == pending_id
+    assert clarified.json()["transaction"]["amount"] == 250
+    assert ledger.get_customer_ledger(customer_id) == []
+
+    confirmed = client.post(
+        "/api/text",
+        json={"text": "అవును", "pending_id": pending_id},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "confirmed"
+    assert confirmed.json()["balance"] == 250
+    assert len(ledger.get_customer_ledger(customer_id)) == 1
+
+
+def test_text_clarification_cancellation_and_expired_entry(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    customer_id = ledger.add_customer("Sita")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(customer_name=None, amount=300),
+    )
+
+    initial = client.post("/api/text", json={"text": "300 credit"})
+    pending_id = initial.json()["pending_id"]
+
+    cancelled = client.post(
+        "/api/text",
+        json={"text": "వద్దు", "pending_id": pending_id},
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert ledger.get_customer_ledger(customer_id) == []
+
+    second = client.post("/api/text", json={"text": "300 credit"})
+    expired_id = second.json()["pending_id"]
+    with closing(database.get_connection()) as connection, connection:
+        connection.execute(
+            "UPDATE pending_entries SET created_at = datetime('now', '-6 minutes') WHERE id = ?",
+            (expired_id,),
+        )
+    expired_followup = client.post(
+        "/api/text",
+        json={"text": "Sita", "pending_id": expired_id},
+    )
+    assert expired_followup.status_code == 410
+    assert expired_followup.json()["detail"]["status"] == "expired"
+
+
+def test_text_undo_last_voids_intended_customer_and_handles_no_transactions(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mohan_id = ledger.add_customer("మోహన్")
+    sita_id = ledger.add_customer("సీత")
+    ledger.add_credit(mohan_id, 600, "groceries")
+    ledger.add_payment(mohan_id, 100, "cash")
+    ledger.add_credit(sita_id, 250, "rice")
+
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="undo_last",
+            customer_name="మోహన్",
+            amount=None,
+            items=[],
+            description=None,
+        ),
+    )
+
+    pending = client.post(
+        "/api/text",
+        json={"text": "మోహన్ చివరి లావాదేవీ రద్దు చేయి"},
+    )
+    assert pending.status_code == 200
+    assert pending.json()["status"] == "confirmation_required"
+    assert pending.json()["intent"] == "undo_last"
+    assert pending.json()["transaction"]["amount"] == 100
+    assert ledger.get_balance(mohan_id) == 500
+
+    confirmed = client.post(
+        "/api/text",
+        json={"text": "అవును", "pending_id": pending.json()["pending_id"]},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "voided"
+    assert confirmed.json()["balance"] == 600
+    assert ledger.get_balance(sita_id) == 250
+
+    repeat_confirm = client.post(
+        f"/api/confirm/{pending.json()['pending_id']}",
+    )
+    assert repeat_confirm.status_code == 409
+    assert ledger.get_balance(mohan_id) == 600
+
+    empty_id = ledger.add_customer("కవిత")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="undo_last",
+            customer_name="కవిత",
+            amount=None,
+            items=[],
+            description=None,
+        ),
+    )
+    nothing = client.post("/api/text", json={"text": "undo last"})
+    assert nothing.status_code == 200
+    assert nothing.json()["status"] == "nothing_to_undo"
+    assert ledger.get_customer_ledger(empty_id) == []
+
+
+def test_multiple_matches_payment_and_undo_preserve_pending_id(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_id = ledger.add_customer("Suresh Kumar")
+    second_id = ledger.add_customer("Suresh Reddy")
+    ledger.add_credit(first_id, 500, "initial")
+    ledger.add_credit(second_id, 700, "initial")
+
+    # Payment disambiguation
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="add_payment",
+            customer_name="Suresh",
+            amount=200,
+            items=[],
+            description="cash",
+        ),
+    )
+    payment_pending = client.post("/api/text", json={"text": "Suresh paid 200"})
+    assert payment_pending.status_code == 200
+    assert payment_pending.json()["status"] == "clarification_required"
+    payment_pending_id = payment_pending.json()["pending_id"]
+
+    selected_payment = client.post(
+        f"/api/pending/{payment_pending_id}/customer",
+        json={"customer_id": second_id},
+    )
+    assert selected_payment.status_code == 200
+    assert selected_payment.json()["status"] == "confirmation_required"
+    assert selected_payment.json()["pending_id"] == payment_pending_id
+
+    confirmed_payment = client.post(f"/api/confirm/{payment_pending_id}")
+    assert confirmed_payment.status_code == 200
+    assert confirmed_payment.json()["balance"] == 500
+    assert ledger.get_balance(first_id) == 500
+
+    # Undo disambiguation
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="undo_last",
+            customer_name="Suresh",
+            amount=None,
+            items=[],
+            description=None,
+        ),
+    )
+    undo_pending = client.post("/api/text", json={"text": "Suresh undo last"})
+    assert undo_pending.status_code == 200
+    assert undo_pending.json()["status"] == "clarification_required"
+    assert undo_pending.json()["intent"] == "undo_last"
+    undo_pending_id = undo_pending.json()["pending_id"]
+
+    selected_undo = client.post(
+        f"/api/pending/{undo_pending_id}/customer",
+        json={"customer_id": second_id},
+    )
+    assert selected_undo.status_code == 200
+    assert selected_undo.json()["status"] == "confirmation_required"
+    assert selected_undo.json()["intent"] == "undo_last"
+    assert selected_undo.json()["pending_id"] == undo_pending_id
+    assert selected_undo.json()["transaction"]["amount"] == 200
+
+    confirmed_undo = client.post(f"/api/confirm/{undo_pending_id}")
+    assert confirmed_undo.status_code == 200
+    assert confirmed_undo.json()["status"] == "voided"
+    assert ledger.get_balance(second_id) == 700
+    assert ledger.get_balance(first_id) == 500
+
+
+def test_expired_pending_entry_rejected_during_customer_selection(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ledger.add_customer("Suresh Kumar")
+    second_id = ledger.add_customer("Suresh Reddy")
+    _mock_extraction(monkeypatch, _extraction(customer_name="Suresh"))
+
+    pending = client.post("/api/text", json={"text": "Suresh bought rice"})
+    pending_id = pending.json()["pending_id"]
+    with closing(database.get_connection()) as connection, connection:
+        connection.execute(
+            "UPDATE pending_entries SET created_at = datetime('now', '-6 minutes') WHERE id = ?",
+            (pending_id,),
+        )
+
+    expired = client.post(
+        f"/api/pending/{pending_id}/customer",
+        json={"customer_id": second_id},
+    )
+    assert expired.status_code == 410
+    assert expired.json()["detail"]["status"] == "expired"
+
+
+def test_clarification_followed_by_disambiguation_retains_pending_id(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_id = ledger.add_customer("Suresh Kumar")
+    second_id = ledger.add_customer("Suresh Reddy")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(customer_name="Suresh", amount=None, amount_ambiguous=False),
+    )
+
+    initial = client.post("/api/text", json={"text": "Suresh bought rice"})
+    pending_id = initial.json()["pending_id"]
+    assert initial.json()["status"] == "clarification_required"
+
+    with_amount = client.post(
+        "/api/text",
+        json={"text": "250", "pending_id": pending_id},
+    )
+    assert with_amount.status_code == 200
+    assert with_amount.json()["status"] == "clarification_required"
+    assert with_amount.json()["pending_id"] == pending_id
+    assert {m["customer_id"] for m in with_amount.json()["matches"]} == {
+        first_id,
+        second_id,
+    }
+
+    selected = client.post(
+        f"/api/pending/{pending_id}/customer",
+        json={"customer_id": first_id},
+    )
+    assert selected.status_code == 200
+    assert selected.json()["status"] == "confirmation_required"
+    assert selected.json()["pending_id"] == pending_id
+    assert client.post(f"/api/confirm/{pending_id}").json()["balance"] == 250
+
+
+def test_repeated_cancellation_and_cancel_edge_cases(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    customer_id = ledger.add_customer("Asha")
+    _mock_extraction(monkeypatch, _extraction())
+
+    # First cancel returns 200 cancelled; repeated cancels return 409 already_cancelled
+    pending_id = client.post("/api/text", json={"text": "Asha bought rice"}).json()["pending_id"]
+    first_cancel = client.post(f"/api/cancel/{pending_id}")
+    second_cancel = client.post(f"/api/cancel/{pending_id}")
+    text_repeat_cancel = client.post(
+        "/api/text",
+        json={"text": "వద్దు", "pending_id": pending_id},
+    )
+    assert first_cancel.status_code == 200
+    assert first_cancel.json()["status"] == "cancelled"
+    assert second_cancel.status_code == 409
+    assert second_cancel.json()["detail"]["status"] == "already_cancelled"
+    assert text_repeat_cancel.status_code == 409
+    assert text_repeat_cancel.json()["detail"]["status"] == "already_cancelled"
+
+    # Unknown pending ID returns 404
+    missing = client.post("/api/cancel/99999")
+    assert missing.status_code == 404
+    assert missing.json()["detail"]["status"] == "not_found"
+
+    # Expired pending entry returns 410
+    expired_id = client.post("/api/text", json={"text": "Asha bought rice"}).json()["pending_id"]
+    with closing(database.get_connection()) as connection, connection:
+        connection.execute(
+            "UPDATE pending_entries SET created_at = datetime('now', '-6 minutes') WHERE id = ?",
+            (expired_id,),
+        )
+    expired_cancel = client.post(f"/api/cancel/{expired_id}")
+    assert expired_cancel.status_code == 410
+    assert expired_cancel.json()["detail"]["status"] == "expired"
+
+    # Cancellation during amount clarification & customer disambiguation
+    _mock_extraction(
+        monkeypatch,
+        _extraction(customer_name="Asha", amount=None, amount_ambiguous=False),
+    )
+    clarify_id = client.post("/api/text", json={"text": "Asha bought rice"}).json()["pending_id"]
+    assert client.post(f"/api/cancel/{clarify_id}").status_code == 200
+    assert client.post(f"/api/cancel/{clarify_id}").status_code == 409
+
+    ledger.add_customer("Suresh Kumar")
+    ledger.add_customer("Suresh Reddy")
+    _mock_extraction(monkeypatch, _extraction(customer_name="Suresh"))
+    disambig_id = client.post("/api/text", json={"text": "Suresh bought rice"}).json()["pending_id"]
+    assert client.post(f"/api/cancel/{disambig_id}").status_code == 200
+    assert client.post(f"/api/cancel/{disambig_id}").status_code == 409
+    assert ledger.get_customer_ledger(customer_id) == []

@@ -163,7 +163,11 @@ def test_voice_propagates_request_id_and_separates_stt_timing(
     assert seen_request_ids == [record["request_id"]]
     assert timings["stt"] < timings["pipeline"]
     assert timings["stt"] < 100
-    assert timings["pipeline"] >= 25
+    assert timings["extraction"] is not None
+    assert timings["extraction"] >= 25
+    assert timings["pipeline"] >= timings["extraction"]
+    assert timings["tts"] is not None
+    assert "Asha" not in log_path.read_text(encoding="utf-8")
     assert ledger.get_customer_ledger(customer_id) == []
 
 
@@ -395,7 +399,7 @@ def test_empty_transcript_is_returned_as_unclear(
     assert response.json()["result"]["status"] == "unclear"
 
 
-def test_voice_read_only_balance_skips_tts(
+def test_voice_balance_speaks_balance_and_handles_tts_failure(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -407,11 +411,6 @@ def test_voice_read_only_balance_skips_tts(
         _extraction(intent="check_balance", amount=None, items=[]),
     )
     _mock_voice_providers(monkeypatch, "Asha balance")
-    monkeypatch.setattr(
-        routes.tts,
-        "speak",
-        lambda *args: pytest.fail("read-only balance response skips TTS"),
-    )
     log_path = tmp_path / "voice_requests.jsonl"
     monkeypatch.setattr(routes, "VOICE_LOG_PATH", log_path)
 
@@ -420,10 +419,24 @@ def test_voice_read_only_balance_skips_tts(
     assert response.status_code == 200
     assert response.json()["transcript"] == "Asha balance"
     assert response.json()["result"]["balance"] == 200
-    assert response.json()["audio"] is None
-    assert response.json()["timings_ms"]["tts"] is None
+    assert "200" in response.json()["spoken_reply"]
+    assert response.json()["audio"] is not None
+    assert response.json()["timings_ms"]["tts"] is not None
     log_record = json.loads(log_path.read_text(encoding="utf-8"))
     assert "extracted_json" not in log_record
+
+    # Even if TTS fails, balance result and on-screen spoken_reply text are preserved.
+    monkeypatch.setattr(
+        routes.tts,
+        "speak",
+        lambda *args: (_ for _ in ()).throw(routes.tts.TTSError("tts down")),
+    )
+    fallback_resp = _voice_request(client)
+    assert fallback_resp.status_code == 200
+    assert fallback_resp.json()["result"]["balance"] == 200
+    assert fallback_resp.json()["result"]["audio_error"] == "tts_unavailable"
+    assert "200" in fallback_resp.json()["spoken_reply"]
+    assert fallback_resp.json()["audio"] is None
 
 
 def test_tts_failure_does_not_hide_transcript_or_pending_card(
@@ -460,3 +473,114 @@ def test_invalid_voice_request_includes_transcript_field(
     assert response.status_code == 400
     assert response.json()["transcript"] == ""
     assert response.json()["result"]["status"] == "invalid_audio"
+
+
+def test_voice_clarification_for_missing_customer_then_confirm(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(routes, "VOICE_LOG_PATH", tmp_path / "voice_requests.jsonl")
+    customer_id = ledger.add_customer("Asha")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(customer_name=None, amount=350),
+    )
+    _mock_voice_providers(monkeypatch, "350 appu raayi")
+
+    initial = _voice_request(client)
+    assert initial.status_code == 200
+    assert initial.json()["result"]["status"] == "clarification_required"
+    pending_id = initial.json()["result"]["pending_id"]
+
+    _mock_extraction(
+        monkeypatch,
+        _extraction(intent="unknown", customer_name="Asha", amount=None),
+    )
+    _mock_voice_providers(monkeypatch, "Asha")
+    clarified = _voice_request(client, pending_id=pending_id)
+    assert clarified.status_code == 200
+    assert clarified.json()["result"]["status"] == "confirmation_required"
+    assert clarified.json()["result"]["pending_id"] == pending_id
+    assert clarified.json()["result"]["customer"]["customer_id"] == customer_id
+    assert ledger.get_customer_ledger(customer_id) == []
+
+    _mock_voice_providers(monkeypatch, "అవును")
+    confirmed = _voice_request(client, pending_id=pending_id)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["result"]["status"] == "confirmed"
+    assert confirmed.json()["result"]["balance"] == 350
+    assert len(ledger.get_customer_ledger(customer_id)) == 1
+
+
+def test_voice_clarification_rejects_expired_pending_entry(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(routes, "VOICE_LOG_PATH", tmp_path / "voice_requests.jsonl")
+    ledger.add_customer("Asha")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(customer_name="Asha", amount=None, amount_ambiguous=False),
+    )
+    _mock_voice_providers(monkeypatch, "Asha ki appu")
+    pending_id = _voice_request(client).json()["result"]["pending_id"]
+
+    with closing(database.get_connection()) as connection, connection:
+        connection.execute(
+            "UPDATE pending_entries SET created_at = datetime('now', '-6 minutes') WHERE id = ?",
+            (pending_id,),
+        )
+
+    _mock_voice_providers(monkeypatch, "500")
+    expired = _voice_request(client, pending_id=pending_id)
+    assert expired.status_code == 410
+    assert expired.json()["result"]["status"] == "expired"
+
+
+def test_voice_undo_last_telugu_flow_voids_only_target_customer(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(routes, "VOICE_LOG_PATH", tmp_path / "voice_requests.jsonl")
+    ramu_id = ledger.add_customer("రాము")
+    sita_id = ledger.add_customer("సీత")
+    ledger.add_credit(ramu_id, 500, "rice")
+    ledger.add_credit(sita_id, 400, "oil")
+
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="undo_last",
+            customer_name="రాము",
+            amount=None,
+            items=[],
+            description=None,
+        ),
+    )
+    _mock_voice_providers(monkeypatch, "రాము చివరి లావాదేవీ రద్దు చేయి")
+
+    initial = _voice_request(client)
+    assert initial.status_code == 200
+    assert initial.json()["result"]["status"] == "confirmation_required"
+    assert initial.json()["result"]["intent"] == "undo_last"
+    assert "అవును" in initial.json()["spoken_reply"]
+    pending_id = initial.json()["result"]["pending_id"]
+    assert ledger.get_balance(ramu_id) == 500
+
+    _mock_voice_providers(monkeypatch, "అవును")
+    confirmed = _voice_request(client, pending_id=pending_id)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["result"]["status"] == "voided"
+    assert confirmed.json()["result"]["balance"] == 0
+    assert ledger.get_balance(ramu_id) == 0
+    assert ledger.get_balance(sita_id) == 400
+
+    _mock_voice_providers(monkeypatch, "రాము చివరి లావాదేవీ రద్దు చేయి")
+    nothing = _voice_request(client)
+    assert nothing.status_code == 200
+    assert nothing.json()["result"]["status"] == "nothing_to_undo"
+    assert ledger.get_balance(ramu_id) == 0
+    assert ledger.get_balance(sita_id) == 400

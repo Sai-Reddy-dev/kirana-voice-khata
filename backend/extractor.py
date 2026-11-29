@@ -13,15 +13,19 @@ from google import genai
 from google.genai import types
 from pydantic import ValidationError
 
-from .models import TransactionExtraction
+from . import config
+from .errors import ExtractionConfigurationError
+from .intents import VoiceIntent
+from .models import CommandExtraction, TransactionExtraction
 
 
-_MODEL = "gemini-3.1-flash-lite"
-_FALLBACK_MODEL = "gemini-3.5-flash-lite"
+_MODEL = config.GEMINI_MODEL
+_FALLBACK_MODEL = config.GEMINI_FALLBACK_MODEL
 
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent
-_PROMPT_PATH = _PROJECT_ROOT / "prompts" / "extract_system.txt"
-_DOTENV_PATH = _PROJECT_ROOT / ".env"
+_PROJECT_ROOT = config.PROJECT_ROOT
+_PROMPT_PATH = config.EXTRACT_SYSTEM_PROMPT_PATH
+_COMMAND_PROMPT_PATH = config.EXTRACT_COMMAND_PROMPT_PATH
+_DOTENV_PATH = config.DOTENV_PATH
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -145,11 +149,14 @@ def _get_error_code(error: Exception) -> str | None:
     return None
 
 
-def _generation_config(system_prompt: str) -> types.GenerateContentConfig:
+def _generation_config(
+    system_prompt: str,
+    response_schema: type[TransactionExtraction] | type[CommandExtraction] = TransactionExtraction,
+) -> types.GenerateContentConfig:
     return types.GenerateContentConfig(
         system_instruction=system_prompt,
         response_mime_type="application/json",
-        response_schema=TransactionExtraction,
+        response_schema=response_schema,
         temperature=0,
     )
 
@@ -173,14 +180,15 @@ def _generate_with_retry(
     system_prompt: str,
     request_id: str | None,
     on_retry: Callable[[], None],
+    response_schema: type[TransactionExtraction] | type[CommandExtraction] = TransactionExtraction,
 ):
     """Generate extraction with bounded retries for temporary server errors."""
 
-    config = _generation_config(system_prompt)
+    generation_config = _generation_config(system_prompt, response_schema=response_schema)
 
     for attempt in range(_MAX_API_ATTEMPTS):
         try:
-            return _generate_once(client, _MODEL, transcript, config)
+            return _generate_once(client, _MODEL, transcript, generation_config)
 
         except Exception as error:
             status_code = _get_status_code(error)
@@ -208,7 +216,10 @@ def _generate_with_retry(
     raise RuntimeError("Gemini API retry loop failed unexpectedly")
 
 
-def _parse_extraction_response(response: Any) -> TransactionExtraction:
+def _parse_extraction_response(
+    response: Any,
+    schema: type[TransactionExtraction] | type[CommandExtraction] = TransactionExtraction,
+) -> TransactionExtraction | CommandExtraction:
     parsed: Any = response.parsed
 
     if parsed is None:
@@ -227,30 +238,35 @@ def _parse_extraction_response(response: Any) -> TransactionExtraction:
                 "Gemini returned malformed extraction JSON"
             ) from error
 
-    return TransactionExtraction.model_validate(parsed)
+    return schema.model_validate(parsed)
 
 
 def _log_extraction_outcome(
     request_id: str | None,
     outcome: str,
-    extraction: TransactionExtraction,
+    extraction: TransactionExtraction | CommandExtraction,
+    duration_ms: float | None = None,
 ) -> None:
     _LOGGER.info(
         "Gemini extraction outcome request_id=%s outcome=%s intent=%s "
-        "customer_present=%s amount_present=%s",
+        "customer_present=%s amount_present=%s duration_ms=%s",
         request_id or "unavailable",
         outcome,
-        extraction.intent,
+        str(extraction.intent),
         bool(extraction.customer_name and extraction.customer_name.strip()),
         extraction.amount is not None,
+        round(duration_ms, 2) if duration_ms is not None else "unavailable",
     )
 
 
-def extract_transaction(
+def _extract_structured(
     transcript: str,
     *,
+    prompt_path: Path,
+    schema: type[TransactionExtraction] | type[CommandExtraction],
+    fallback_factory: Callable[[], TransactionExtraction | CommandExtraction],
     request_id: str | None = None,
-) -> TransactionExtraction:
+) -> TransactionExtraction | CommandExtraction:
     if not transcript.strip():
         raise ValueError("transcript must not be blank")
 
@@ -262,14 +278,13 @@ def extract_transaction(
 
     load_dotenv(dotenv_path=_DOTENV_PATH)
 
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = config.get_optional_env("GEMINI_API_KEY")
 
     if not api_key:
-        raise ValueError(
+        raise ExtractionConfigurationError(
             "GEMINI_API_KEY is missing from .env or environment"
         )
-    system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
-    system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
+    system_prompt = prompt_path.read_text(encoding="utf-8")
 
     try:
         client = genai.Client(api_key=api_key)
@@ -299,6 +314,7 @@ def extract_transaction(
                 system_prompt=system_prompt,
                 request_id=request_id,
                 on_retry=record_retry,
+                response_schema=schema,
             )
 
         except Exception as error:
@@ -320,10 +336,10 @@ def extract_transaction(
                         client,
                         _FALLBACK_MODEL,
                         transcript.strip(),
-                        _generation_config(system_prompt),
+                        _generation_config(system_prompt, response_schema=schema),
                     )
                     fallback_extraction = _parse_extraction_response(
-                        fallback_response
+                        fallback_response, schema=schema
                     )
                 except Exception as fallback_error:
                     _LOGGER.error(
@@ -368,7 +384,7 @@ def extract_transaction(
             ) from error
 
         try:
-            extraction = _parse_extraction_response(response)
+            extraction = _parse_extraction_response(response, schema=schema)
             _log_extraction_outcome(
                 request_id,
                 "valid_extraction",
@@ -378,15 +394,7 @@ def extract_transaction(
 
         except (ValueError, ValidationError):
             if attempt == 1:
-                extraction = TransactionExtraction(
-                    intent="unknown",
-                    customer_name=None,
-                    amount=None,
-                    items=[],
-                    confidence="low",
-                    amount_ambiguous=True,
-                    description=None,
-                )
+                extraction = fallback_factory()
                 _log_extraction_outcome(
                     request_id,
                     "safe_unknown_fallback",
@@ -403,4 +411,49 @@ def extract_transaction(
 
     raise RuntimeError(
         "Gemini transaction extraction retry failed unexpectedly"
+    )
+
+
+def extract_transaction(
+    transcript: str,
+    *,
+    request_id: str | None = None,
+) -> TransactionExtraction:
+    return _extract_structured(  # type: ignore[return-value]
+        transcript,
+        prompt_path=_PROMPT_PATH,
+        schema=TransactionExtraction,
+        fallback_factory=lambda: TransactionExtraction(
+            intent="unknown",
+            customer_name=None,
+            amount=None,
+            items=[],
+            confidence="low",
+            amount_ambiguous=True,
+            description=None,
+        ),
+        request_id=request_id,
+    )
+
+
+def extract_command(
+    transcript: str,
+    *,
+    request_id: str | None = None,
+) -> CommandExtraction:
+    """Extract a structured Phase 4 CommandExtraction across all supported intents."""
+    return _extract_structured(  # type: ignore[return-value]
+        transcript,
+        prompt_path=_COMMAND_PROMPT_PATH,
+        schema=CommandExtraction,
+        fallback_factory=lambda: CommandExtraction(
+            intent=VoiceIntent.UNKNOWN,
+            customer_name=None,
+            amount=None,
+            items=[],
+            confidence="low",
+            amount_ambiguous=True,
+            description=None,
+        ),
+        request_id=request_id,
     )

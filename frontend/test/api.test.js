@@ -11,11 +11,13 @@ import {
   ledgerEntryClass,
   postConfirm,
   postCancel,
+  postSelectPendingCustomer,
   postUndo,
   postText,
   postVoice,
   sortCustomersByBalance,
 } from "../api.js";
+import { formatRupees } from "../i18n.js";
 import { makePlayableAudio } from "../voice.js";
 
 const originalFetch = globalThis.fetch;
@@ -89,6 +91,20 @@ test("uploads voice with audio_file and keeps its MIME type and filename", async
   assert.equal(form.has("audio"), false);
 });
 
+test("postVoice omits blank or non-numeric pendingId values", async () => {
+  const forms = [];
+  globalThis.fetch = async (_url, options) => {
+    forms.push(options.body);
+    return jsonResponse({ result: { status: "unclear" }, transcript: "" });
+  };
+
+  await postVoice(new Blob(["a"], { type: "audio/wav" }), { pendingId: "" });
+  await postVoice(new Blob(["a"], { type: "audio/wav" }), { pendingId: "abc" });
+
+  assert.equal(forms[0].has("pending_id"), false);
+  assert.equal(forms[1].has("pending_id"), false);
+});
+
 test("maps text confirmation_required and nested fields", async () => {
   globalThis.fetch = async (_url, options) => {
     assert.deepEqual(JSON.parse(options.body), { text: "రాము దగ్గర 500 అప్పు" });
@@ -107,6 +123,26 @@ test("maps text confirmation_required and nested fields", async () => {
   assert.equal(result.pendingId, "27");
   assert.equal(result.customerName, "రాము");
   assert.equal(result.amount, 500);
+});
+
+test("postText includes pending_id when provided and omits invalid or blank values", async () => {
+  const bodies = [];
+  globalThis.fetch = async (_url, options) => {
+    bodies.push(JSON.parse(options.body));
+    return jsonResponse({ status: "confirmed", pending_id: 27 });
+  };
+
+  await postText("అవును", { pendingId: "27" });
+  await postText("వద్దు", { pendingId: 28 });
+  await postText("hello", { pendingId: "" });
+  await postText("hello", { pendingId: null });
+
+  assert.deepEqual(bodies, [
+    { text: "అవును", pending_id: 27 },
+    { text: "వద్దు", pending_id: 28 },
+    { text: "hello" },
+    { text: "hello" },
+  ]);
 });
 
 test("maps customer_creation_confirmation and its original pending ID", () => {
@@ -162,34 +198,36 @@ test("cancellation uses the shared same-origin API request", async () => {
   assert.equal(result.status, "cancelled");
 });
 
-test("preserves HTTP Basic 401 responses for multipart and JSON API requests", async () => {
+test("sends unauthenticated multipart and JSON API requests and preserves backend error responses", async () => {
   const requests = [];
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options });
-    return jsonResponse({ detail: "Authentication required" }, 401);
+    return jsonResponse({ detail: "Speech recognition is not configured." }, 503);
   };
 
   await assert.rejects(
     postVoice(new Blob(["audio"], { type: "audio/wav" })),
     (error) => {
-      assert.equal(error.status, 401);
-      assert.equal(error.detail, "Authentication required");
+      assert.equal(error.status, 503);
+      assert.equal(error.detail, "Speech recognition is not configured.");
       assert.equal(error.normalizedResponse.state, "error");
       return true;
     },
   );
   await assert.rejects(postText("hello"), (error) => {
-    assert.equal(error.status, 401);
-    assert.equal(error.detail, "Authentication required");
+    assert.equal(error.status, 503);
+    assert.equal(error.detail, "Speech recognition is not configured.");
     return true;
   });
 
   assert.equal(requests[0].url, "/api/voice");
   assert.ok(requests[0].options.body instanceof FormData);
   assert.equal(requests[0].options.credentials, undefined);
+  assert.equal(requests[0].options.headers.Authorization, undefined);
   assert.equal(requests[1].url, "/api/text");
   assert.equal(requests[1].options.headers["Content-Type"], "application/json");
   assert.equal(requests[1].options.credentials, undefined);
+  assert.equal(requests[1].options.headers.Authorization, undefined);
 });
 
 test("decodes backend base64 WAV using the returned MIME type", async () => {
@@ -213,6 +251,60 @@ test("decodes backend base64 WAV using the returned MIME type", async () => {
 test("does not map unknown backend states to success", () => {
   const result = adaptBackendVoiceResponse({ status: "future_transaction_state" });
   assert.equal(result.state, "error");
+});
+
+test("maps clarification_required without candidate matches to clarification state", () => {
+  const result = adaptBackendVoiceResponse({
+    status: "clarification_required",
+    pending_id: 51,
+    missing_field: "amount",
+    question: "What amount should I record?",
+    transaction: { transaction_type: "credit", customer_name: "Sita", items: [] },
+  });
+  assert.equal(result.state, "clarification");
+  assert.equal(result.pendingId, "51");
+  assert.equal(result.missingField, "amount");
+  assert.equal(result.customerName, "Sita");
+});
+
+test("maps clarification_required with candidate matches to customer_disambiguation and posts selection", async () => {
+  const adapted = adaptBackendVoiceResponse({
+    status: "clarification_required",
+    intent: "add_credit",
+    pending_id: 61,
+    question: "Which customer did you mean?",
+    matches: [
+      { customer_id: 1, customer_name: "Suresh Kumar", score: 85 },
+      { customer_id: 2, customer_name: "Suresh Reddy", score: 85 },
+    ],
+    transaction: { transaction_type: "credit", amount: 250, items: [] },
+  });
+  assert.equal(adapted.state, "customer_disambiguation");
+  assert.equal(adapted.pendingId, "61");
+  assert.equal(adapted.matches.length, 2);
+
+  let sentUrl;
+  let sentBody;
+  globalThis.fetch = async (url, options) => {
+    sentUrl = url;
+    sentBody = JSON.parse(options.body);
+    return jsonResponse({
+      status: "confirmation_required",
+      pending_id: 61,
+      customer: { customer_id: 2, customer_name: "Suresh Reddy" },
+      transaction: { transaction_type: "credit", amount: 250, items: [] },
+    });
+  };
+
+  const selected = await postSelectPendingCustomer("61", 2);
+  assert.equal(sentUrl, "/api/pending/61/customer");
+  assert.deepEqual(sentBody, { customer_id: 2 });
+  assert.equal(selected.state, "transaction_confirmation");
+  assert.equal(selected.pendingId, "61");
+  assert.equal(selected.customerName, "Suresh Reddy");
+
+  await assert.rejects(postSelectPendingCustomer(null, 2), { message: "PENDING_ID_REQUIRED" });
+  await assert.rejects(postSelectPendingCustomer("61", 0), { message: "CUSTOMER_REQUIRED" });
 });
 
 test("preserves voice transcript and response details on backend errors", async () => {
@@ -332,4 +424,14 @@ test("backend string, object, and list errors are extracted safely", () => {
     formatBackendError({ detail: [{ loc: ["body", "customer_id"], msg: "Field required" }] }),
     "Field required",
   );
+});
+
+test("formatRupees formats whole rupees cleanly and preserves fractional paise", () => {
+  assert.equal(formatRupees(500), "₹500");
+  assert.equal(formatRupees(125000), "₹1,25,000");
+  assert.equal(formatRupees(22.5), "₹22.50");
+  assert.equal(formatRupees(22.05), "₹22.05");
+  assert.equal(formatRupees(-10.5), "-₹10.50");
+  assert.equal(formatRupees(0), "₹0");
+  assert.equal(formatRupees(null), "₹0");
 });

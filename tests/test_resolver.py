@@ -100,3 +100,36 @@ def test_multiple_matches_are_sorted_by_descending_score(
     assert [match["score"] for match in matches] == sorted(
         (match["score"] for match in matches), reverse=True
     )
+
+
+def test_pipeline_asks_user_to_choose_on_multiple_customer_matches(
+    temporary_database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend import models, pipeline
+
+    c1 = ledger.add_customer("Suresh Kumar")
+    c2 = ledger.add_customer("Suresh Reddy")
+    ledger.update_customer(c2, models.CustomerUpdate(is_active=True))
+
+    monkeypatch.setattr(
+        pipeline.extractor,
+        "extract_transaction",
+        lambda _text, **_kw: {
+            "intent": "add_credit",
+            "customer_name": "Suresh",
+            "amount": 250,
+            "items": [],
+            "confidence": "high",
+            "amount_ambiguous": False,
+            "description": None,
+        },
+    )
+
+    res = pipeline.handle_text("Suresh ki 250 rupayalu appu rayi")
+    assert res["status"] == "clarification_required"
+    assert res["question"] == "Which customer did you mean?"
+    assert {m["customer_id"] for m in res["matches"]} == {c1, c2}
+
+    chosen = pipeline.select_pending_customer(res["pending_id"], c2)
+    assert chosen["status"] == "confirmation_required"
+    assert chosen["customer"]["customer_id"] == c2

@@ -4,7 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.main as main_module
-from backend import database
+from backend import database, pipeline, routes
+from backend.models import TransactionExtraction
 
 
 @pytest.fixture
@@ -14,83 +15,95 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
         yield test_client
 
 
-def test_demo_auth_protects_application_routes_but_not_health(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_public_routes_work_without_authentication_locally_and_on_render(
+    client: TestClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("DEMO_AUTH_REQUIRED", "true")
-    monkeypatch.setenv("DEMO_USERNAME", "demo-user")
-    monkeypatch.setenv("DEMO_PASSWORD", "demo-pass")
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html>public app</html>", encoding="utf-8")
+    monkeypatch.setattr(main_module, "FRONTEND_DIST_DIR", dist)
+    monkeypatch.setenv("RENDER", "true")
 
     health = client.get("/health")
-    unauthenticated = client.get("/")
-    authenticated = client.get("/", auth=("demo-user", "demo-pass"))
+    root = client.get("/")
+    customers = client.get("/api/customers")
 
     assert health.status_code == 200
-    assert unauthenticated.status_code == 401
-    assert unauthenticated.headers["www-authenticate"].startswith("Basic ")
-    assert authenticated.status_code == 200
+    assert health.json() == {"status": "ok"}
+    assert root.status_code == 200
+    assert root.text == "<html>public app</html>"
+    assert "www-authenticate" not in root.headers
+    assert customers.status_code == 200
+    assert customers.json() == {"customers": []}
 
 
-def test_demo_auth_fails_closed_when_credentials_are_missing(
+def test_text_endpoint_works_without_authentication(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DEMO_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setattr(
+        pipeline.extractor,
+        "extract_transaction",
+        lambda _: TransactionExtraction(
+            intent="daily_summary",
+            customer_name=None,
+            amount=None,
+            items=[],
+            confidence="high",
+            amount_ambiguous=False,
+            description=None,
+        ),
+    )
 
-    response = client.get("/api/customers")
-
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Demo access is not configured"}
-
-
-def test_demo_auth_is_disabled_by_default_locally(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("RENDER", raising=False)
-    monkeypatch.delenv("DEMO_AUTH_REQUIRED", raising=False)
-
-    response = client.get("/api/customers")
+    response = client.post("/api/text", json={"text": "today summary"})
 
     assert response.status_code == 200
+    assert response.json()["status"] == "daily_summary"
 
 
-def test_render_environment_requires_auth_by_default(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_voice_endpoint_works_without_authentication_subject_to_provider_config(
+    client: TestClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("RENDER", "true")
-    monkeypatch.delenv("DEMO_AUTH_REQUIRED", raising=False)
-    monkeypatch.setenv("DEMO_USERNAME", "demo-user")
-    monkeypatch.setenv("DEMO_PASSWORD", "demo-pass")
+    monkeypatch.setattr(routes, "VOICE_LOG_PATH", tmp_path / "voice_requests.jsonl")
+    monkeypatch.setattr(routes.stt, "load_dotenv", lambda **kwargs: None)
+    monkeypatch.delenv("PRISMA_API_KEY", raising=False)
 
-    response = client.get("/api/customers")
+    unconfigured = client.post(
+        "/api/voice",
+        files={"audio_file": ("recording.wav", b"raw audio", "audio/wav")},
+        data={"language": "te-IN"},
+    )
+    assert unconfigured.status_code == 503
+    assert unconfigured.json()["result"]["error"] == "stt_not_configured"
+    assert "www-authenticate" not in unconfigured.headers
 
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic ")
+    monkeypatch.setattr(routes.stt, "transcribe", lambda audio_bytes, mime_type: "today summary")
+    monkeypatch.setattr(
+        pipeline.extractor,
+        "extract_transaction",
+        lambda _, **kwargs: TransactionExtraction(
+            intent="daily_summary",
+            customer_name=None,
+            amount=None,
+            items=[],
+            confidence="high",
+            amount_ambiguous=False,
+            description=None,
+        ),
+    )
 
-
-def test_render_environment_ignores_explicit_auth_false(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("RENDER", "true")
-    monkeypatch.setenv("DEMO_AUTH_REQUIRED", "false")
-    monkeypatch.setenv("DEMO_USERNAME", "demo-user")
-    monkeypatch.setenv("DEMO_PASSWORD", "demo-pass")
-
-    response = client.get("/api/customers")
-
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic ")
-
-
-def test_demo_auth_rejects_invalid_credentials(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DEMO_AUTH_REQUIRED", "true")
-    monkeypatch.setenv("DEMO_USERNAME", "demo-user")
-    monkeypatch.setenv("DEMO_PASSWORD", "demo-pass")
-
-    response = client.get("/api/customers", auth=("demo-user", "wrong-pass"))
-
-    assert response.status_code == 401
+    configured = client.post(
+        "/api/voice",
+        files={"audio_file": ("recording.wav", b"raw audio", "audio/wav")},
+        data={"language": "te-IN"},
+    )
+    assert configured.status_code == 200
+    assert configured.json()["result"]["status"] == "daily_summary"
 
 
 def test_root_serves_production_frontend_entry_point(

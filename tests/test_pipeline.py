@@ -87,9 +87,9 @@ def test_clear_customer_match_returns_confirmation_card_and_pending_entry(
     assert row[0] == "rice"
     assert json.loads(row[2]) == _extraction().model_dump(mode="json")
     expiration = datetime.fromisoformat(result["expires_at"])
-    created_at = datetime.strptime(row[1], "%Y-%m-%d %H:%M:%S").replace(
-        tzinfo=timezone.utc
-    )
+    created_at = datetime.fromisoformat(row[1])
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
     assert 299 <= (expiration - created_at).total_seconds() <= 301
 
 
@@ -856,3 +856,216 @@ def test_init_db_migrates_legacy_pending_description(
         "interaction_state",
         "resumed_pending_id",
     } <= columns
+
+
+def test_clarify_missing_amount_retains_pending_id_without_duplicate_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    customer_id = ledger.add_customer("Sita")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            customer_name="Sita",
+            amount=None,
+            amount_ambiguous=False,
+            items=[{"name": "biyyam", "quantity": 2, "unit": "kilo"}],
+            description="biyyam",
+        ),
+    )
+
+    initial = pipeline.handle_text("Sita ki 2 kilo biyyam appu lo ivvu")
+    assert initial["status"] == "clarification_required"
+    assert initial["missing_field"] == "amount"
+    pending_id = initial["pending_id"]
+    assert _pending_count() == 1
+    assert _transaction_count() == 0
+
+    clarified = pipeline.clarify_pending(pending_id, "250")
+    assert clarified["status"] == "confirmation_required"
+    assert clarified["pending_id"] == pending_id
+    assert clarified["customer"]["customer_id"] == customer_id
+    assert clarified["transaction"]["amount"] == 250
+    assert _pending_count() == 1
+    assert _transaction_count() == 0
+
+    confirmed = pipeline.confirm_pending(pending_id)
+    assert confirmed["status"] == "confirmed"
+    assert confirmed["balance"] == 250
+    assert _transaction_count() == 1
+
+
+def test_clarify_missing_customer_resolves_and_preserves_customer_creation_flow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            customer_name=None,
+            amount=400,
+            items=[],
+            description="groceries",
+        ),
+    )
+
+    initial = pipeline.handle_text("400 appu raayi")
+    assert initial["status"] == "clarification_required"
+    assert initial["missing_field"] == "customer"
+    pending_id = initial["pending_id"]
+    assert _pending_count() == 1
+
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="unknown",
+            customer_name="Kiran",
+            amount=None,
+            items=[],
+            confidence="medium",
+            description=None,
+        ),
+    )
+    clarified = pipeline.clarify_pending(pending_id, "Kiran")
+    assert clarified["status"] == "customer_creation_confirmation"
+    assert clarified["pending_id"] == pending_id
+    assert clarified["customer_name"] == "Kiran"
+    assert _pending_count() == 1
+    assert ledger.list_customers() == []
+
+    resumed = pipeline.confirm_pending(pending_id)
+    assert resumed["status"] == "confirmation_required"
+    confirmed = pipeline.confirm_pending(resumed["pending_id"])
+    assert confirmed["status"] == "confirmed"
+    assert confirmed["balance"] == 400
+
+
+def test_clarify_rejects_expired_and_cancelled_pending_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ledger.add_customer("Asha")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(customer_name="Asha", amount=None, amount_ambiguous=False),
+    )
+    pending_id = pipeline.handle_text("Asha ki appu raayi")["pending_id"]
+
+    with closing(database.get_connection()) as connection, connection:
+        connection.execute(
+            "UPDATE pending_entries SET created_at = datetime('now', '-6 minutes') WHERE id = ?",
+            (pending_id,),
+        )
+    assert pipeline.clarify_pending(pending_id, "250")["status"] == "expired"
+
+    second_id = pipeline.handle_text("Asha ki appu raayi")["pending_id"]
+    assert pipeline.cancel_pending(second_id)["status"] == "cancelled"
+    assert pipeline.clarify_pending(second_id, "250")["status"] == "cancelled"
+    assert _transaction_count() == 0
+
+
+def test_undo_last_for_named_customer_requires_confirmation_and_preserves_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ramu_id = ledger.add_customer("రాము")
+    sita_id = ledger.add_customer("సీత")
+    ledger.add_credit(ramu_id, 500, "rice")
+    ledger.add_credit(sita_id, 300, "oil")
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="undo_last",
+            customer_name="రాము",
+            amount=None,
+            items=[],
+            description=None,
+        ),
+    )
+
+    pending = pipeline.handle_text("రాము చివరి లావాదేవీ రద్దు చేయి")
+    assert pending["status"] == "confirmation_required"
+    assert pending["intent"] == "undo_last"
+    assert pending["customer"]["customer_id"] == ramu_id
+    assert pending["transaction"]["amount"] == 500
+    assert ledger.get_balance(ramu_id) == 500
+
+    confirmed = pipeline.confirm_pending(pending["pending_id"])
+    assert confirmed["status"] == "voided"
+    assert confirmed["balance"] == 0
+    assert ledger.get_balance(ramu_id) == 0
+    assert ledger.get_balance(sita_id) == 300
+
+    repeated_confirm = pipeline.confirm_pending(pending["pending_id"])
+    assert repeated_confirm["status"] == "already_confirmed"
+    assert ledger.get_balance(ramu_id) == 0
+    assert ledger.get_balance(sita_id) == 300
+
+    second_undo = pipeline.handle_text("రాము చివరి లావాదేవీ రద్దు చేయి")
+    assert second_undo["status"] == "nothing_to_undo"
+    assert ledger.get_balance(ramu_id) == 0
+    assert ledger.get_balance(sita_id) == 300
+
+
+def test_undo_last_without_customer_clarifies_before_voiding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mohan_id = ledger.add_customer("మోహన్")
+    ravi_id = ledger.add_customer("రవి")
+    ledger.add_credit(mohan_id, 400)
+    ledger.add_credit(ravi_id, 250)
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="undo_last",
+            customer_name=None,
+            amount=None,
+            items=[],
+            description=None,
+        ),
+    )
+
+    initial = pipeline.handle_text("చివరిది తీసేయి")
+    assert initial["status"] == "clarification_required"
+    assert initial["intent"] == "undo_last"
+    assert initial["missing_field"] == "customer"
+    pending_id = initial["pending_id"]
+    assert ledger.get_balance(mohan_id) == 400
+    assert ledger.get_balance(ravi_id) == 250
+
+    _mock_extraction(
+        monkeypatch,
+        _extraction(
+            intent="unknown",
+            customer_name="మోహన్",
+            amount=None,
+            items=[],
+            description=None,
+        ),
+    )
+    clarified = pipeline.clarify_pending(pending_id, "మోహన్")
+    assert clarified["status"] == "confirmation_required"
+    assert clarified["pending_id"] == pending_id
+    assert clarified["customer"]["customer_id"] == mohan_id
+
+    voided = pipeline.confirm_pending(pending_id)
+    assert voided["status"] == "voided"
+    assert ledger.get_balance(mohan_id) == 0
+    assert ledger.get_balance(ravi_id) == 250
+
+
+def test_concurrent_cancellation_succeeds_at_most_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ledger.add_customer("Asha")
+    _mock_extraction(monkeypatch, _extraction())
+    pending_id = pipeline.handle_text("Asha bought rice")["pending_id"]
+    barrier = Barrier(2)
+
+    def cancel_at_once() -> dict[str, Any]:
+        barrier.wait()
+        return pipeline.cancel_pending(pending_id)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _: cancel_at_once(), range(2)))
+
+    statuses = [result["status"] for result in results]
+    assert statuses.count("cancelled") == 1
+    assert statuses.count("already_cancelled") == 1
+    assert _transaction_count() == 0

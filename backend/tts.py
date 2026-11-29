@@ -5,6 +5,8 @@ from threading import Lock
 import requests
 from dotenv import load_dotenv
 
+from . import config
+
 
 _TTS_TIMEOUT_SECONDS = 12
 _TTS_CACHE_LIMIT = 128
@@ -44,14 +46,14 @@ def speak(text: str, language: str) -> bytes:
             return cached_audio
 
     load_dotenv()
-    api_key = os.getenv("TIMBRE_API_KEY")
+    api_key = config.get_optional_env("TIMBRE_API_KEY")
     if not api_key:
         raise TTSConfigurationError("Speech synthesis is not configured")
 
-    endpoint = os.getenv(
+    endpoint = config.get_optional_env(
         "TIMBRE_BASE_URL",
-        "https://api.vachana.ai/api/v1/tts/inference",
-    )
+        config.DEFAULT_TIMBRE_BASE_URL,
+    ) or config.DEFAULT_TIMBRE_BASE_URL
     payload = {
         "text": text,
         "model": "timbre-v2.5",

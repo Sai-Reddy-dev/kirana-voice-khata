@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="te">
+<html lang="te" data-lang="te">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -27,178 +27,608 @@
     <meta name="twitter:image" content="https://bolt.new/static/og_default.png">
   </head>
   <body data-state="idle">
-    <!-- ================= MAIN VIEW ================= -->
-    <div id="main-view" class="view show">
-      <!-- A. Header -->
-      <header class="app-header">
-        <div class="header-titles">
-          <h1 class="app-name">కిరాణా వాయిస్ ఖాతా</h1>
+    <div id="app-shell" class="app-shell" data-shell="phase9">
+      <!-- Desktop Sidebar Navigation -->
+      <aside id="sidebar-nav" class="sidebar-nav" aria-label="Primary navigation">
+        <div class="sidebar-brand">
+          <h2 class="app-name">కిరాణా వాయిస్ ఖాతా</h2>
           <p class="app-subtitle">Kirana Voice Khata</p>
         </div>
-        <div class="header-right">
-          <p id="date-label" class="date-label"></p>
-          <div class="status-indicator">
-            <span id="status-dot" class="status-dot online"></span>
-            <span id="status-text" class="status-text">ఆన్‌లైన్</span>
-          </div>
-        </div>
-      </header>
+        <nav class="sidebar-links" aria-label="Sections">
+          <button type="button" class="nav-item active" data-nav-page="dashboard" aria-current="page">
+            <span class="nav-icon" aria-hidden="true">🏠</span>
+            <span class="nav-label">డాష్‌బోర్డ్ · Dashboard</span>
+          </button>
+          <button type="button" class="nav-item" data-nav-page="credit">
+            <span class="nav-icon" aria-hidden="true">📒</span>
+            <span class="nav-label">అప్పు / ఖాతా · Credit</span>
+          </button>
+          <button type="button" class="nav-item" data-nav-page="stock">
+            <span class="nav-icon" aria-hidden="true">📦</span>
+            <span class="nav-label">సరుకు · Stock</span>
+          </button>
+          <button type="button" class="nav-item" data-nav-page="orders">
+            <span class="nav-icon" aria-hidden="true">🧾</span>
+            <span class="nav-label">ఆర్డర్లు · Orders</span>
+          </button>
+        </nav>
+      </aside>
 
-      <!-- B. Today's summary -->
-      <section class="summary-section" aria-label="Today summary">
-        <div class="summary-card summary-credit">
-          <p class="summary-te">ఈరోజు ఇచ్చిన అప్పు</p>
-          <p class="summary-en">Credit given today</p>
-          <p id="credit-today" class="summary-value">₹0</p>
-        </div>
-        <div class="summary-card summary-payment">
-          <p class="summary-te">ఈరోజు వచ్చిన చెల్లింపులు</p>
-          <p class="summary-en">Payments received today</p>
-          <p id="payments-today" class="summary-value">₹0</p>
-        </div>
-        <div class="summary-card summary-count">
-          <p class="summary-te">ఈరోజు లావాదేవీలు</p>
-          <p class="summary-en">Today's transactions</p>
-          <p id="transaction-count" class="summary-value">—</p>
-        </div>
-        <p id="summary-error" class="inline-error">
-          సారాంశం తీసుకోలేకపోయింది · Could not load today's summary
-        </p>
-      </section>
+      <div class="shell-body">
+        <!-- ================= MAIN VIEW ================= -->
+        <div id="main-view" class="view show">
+          <!-- A. Header -->
+          <header class="app-header">
+            <div class="header-titles">
+              <h1 class="app-name" data-te="కిరాణా వాయిస్ ఖాతా" data-en="Kirana Voice Khata">కిరాణా వాయిస్ ఖాతా</h1>
+            </div>
+            <div class="header-right">
+              <div id="lang-switcher" class="lang-switcher" role="group" aria-label="Language selector">
+                <button type="button" class="lang-btn active" data-lang-choice="te">తెలుగు</button>
+                <button type="button" class="lang-btn" data-lang-choice="en">English</button>
+              </div>
+              <p id="date-label" class="date-label"></p>
+              <div class="status-indicator">
+                <span id="status-dot" class="status-dot online"></span>
+                <span id="status-text" class="status-text">ఆన్‌లైన్</span>
+              </div>
+            </div>
+          </header>
 
-      <!-- C. Voice recording area -->
-      <section class="voice-section" aria-label="Voice recording">
-        <div class="mic-wrap">
-          <button
-            id="mic-button"
-            class="mic-button"
-            type="button"
-            aria-label="మాట్లాడండి — Speak"
-          >
-            <span id="mic-icon" class="mic-icon" aria-hidden="true">
-              <!-- Microphone SVG -->
-              <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor">
-                <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z" />
-                <path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" />
+          <main id="main-content" class="main-content">
+            <!-- PAGE 1: DASHBOARD -->
+            <section id="page-dashboard" class="app-page active" data-page="dashboard" aria-label="Dashboard">
+              <!-- Today's summary -->
+              <section class="summary-section" aria-label="Today summary">
+                <div class="summary-card summary-credit">
+                  <p class="summary-te">ఈరోజు ఇచ్చిన అప్పు</p>
+                  <p class="summary-en">Credit given today</p>
+                  <p id="credit-today" class="summary-value">₹0</p>
+                </div>
+                <div class="summary-card summary-payment">
+                  <p class="summary-te">ఈరోజు వచ్చిన చెల్లింపులు</p>
+                  <p class="summary-en">Payments received today</p>
+                  <p id="payments-today" class="summary-value">₹0</p>
+                </div>
+                <div class="summary-card summary-count">
+                  <p class="summary-te">ఈరోజు లావాదేవీలు</p>
+                  <p class="summary-en">Today's transactions</p>
+                  <p id="transaction-count" class="summary-value">—</p>
+                </div>
+                <p id="summary-error" class="inline-error">
+                  సారాంశం తీసుకోలేకపోయింది · Could not load today's summary
+                </p>
+              </section>
+
+              <!-- Quick customer search shortcut -->
+              <section class="quick-search-card" aria-label="Quick customer search">
+                <label class="quick-search-label" for="dash-quick-search" data-te="త్వరిత కస్టమర్ శోధన" data-en="Quick Customer Search">
+                  త్వరిత కస్టమర్ శోధన
+                </label>
+                <div class="quick-search-row">
+                  <input
+                    id="dash-quick-search"
+                    class="text-input"
+                    type="text"
+                    placeholder="పేరు లేదా ఫోన్ టైప్ చేయండి..."
+                    data-placeholder-te="పేరు లేదా ఫోన్ టైప్ చేయండి..."
+                    data-placeholder-en="Search customer by name or phone..."
+                    autocomplete="off"
+                  />
+                  <button id="btn-dash-quick-search" class="btn btn-secondary btn-sm" type="button" data-te="వెతుకు" data-en="Go">
+                    వెతుకు
+                  </button>
+                </div>
+              </section>
+
+              <!-- Business Dashboard Overview -->
+              <section class="dashboard-section" aria-label="Business dashboard">
+                <div id="dash-filter-bar" class="dash-filter-bar" role="group" aria-label="Dashboard date filters">
+                  <button type="button" class="dash-filter-chip active" data-dash-preset="today" data-te="ఈరోజు" data-en="Today">ఈరోజు</button>
+                  <button type="button" class="dash-filter-chip" data-dash-preset="yesterday" data-te="నిన్న" data-en="Yesterday">నిన్న</button>
+                  <button type="button" class="dash-filter-chip" data-dash-preset="last_7_days" data-te="గత 7 రోజులు" data-en="Last 7 days">గత 7 రోజులు</button>
+                  <button type="button" class="dash-filter-chip" data-dash-preset="this_month" data-te="ఈ నెల" data-en="This month">ఈ నెల</button>
+                  <button type="button" class="dash-filter-chip" data-dash-preset="custom" data-te="కస్టమ్" data-en="Custom">కస్టమ్</button>
+                </div>
+                <div id="dash-custom-range" class="dash-custom-range" hidden>
+                  <input id="dash-start-date" type="date" aria-label="Start date" />
+                  <span aria-hidden="true">–</span>
+                  <input id="dash-end-date" type="date" aria-label="End date" />
+                  <button id="dash-apply-range" type="button" class="btn-secondary" data-te="చూపించు" data-en="Apply">చూపించు</button>
+                </div>
+                <p id="dash-period-summary" class="dash-period-summary" hidden></p>
+                <div class="dashboard-grid">
+                  <div class="summary-card">
+                    <p class="summary-te">మొత్తం కస్టమర్ బాకీ</p>
+                    <p class="summary-en">Outstanding Balances</p>
+                    <p id="dash-outstanding-total" class="summary-value">₹0</p>
+                  </div>
+                  <div class="summary-card">
+                    <p class="summary-te">పెండింగ్ కొనుగోళ్లు</p>
+                    <p class="summary-en">Pending Purchases</p>
+                    <p id="dash-pending-purchases" class="summary-value">0</p>
+                  </div>
+                  <div class="summary-card">
+                    <p class="summary-te">ఈరోజు ఆర్డర్లు</p>
+                    <p class="summary-en">Orders Due Today</p>
+                    <p id="dash-orders-today" class="summary-value">0</p>
+                  </div>
+                  <div class="summary-card">
+                    <p class="summary-te">రాబోయే ఆర్డర్లు</p>
+                    <p class="summary-en">Upcoming Orders</p>
+                    <p id="dash-orders-upcoming" class="summary-value">0</p>
+                  </div>
+                </div>
+                <details class="dash-activity-details">
+                  <summary class="text-input-toggle">
+                    <span>ఈరోజు కార్యకలాపాలు & బాకీ వివరాలు</span>
+                    <span class="text-input-toggle-en">Today's Activity & Top Dues</span>
+                  </summary>
+                  <div id="dash-activity-list" class="dash-activity-list"></div>
+                </details>
+                <details id="financial-report-details" class="dash-activity-details">
+                  <summary class="text-input-toggle">
+                    <span>ఆర్థిక నివేదిక</span>
+                    <span class="text-input-toggle-en">Financial Reports</span>
+                  </summary>
+                  <div id="fin-type-tabs" class="dash-filter-bar" role="group" aria-label="Financial report transaction filter">
+                    <button type="button" class="dash-filter-chip active" data-fin-type="all" data-te="అన్నీ" data-en="All">అన్నీ</button>
+                    <button type="button" class="dash-filter-chip" data-fin-type="credit" data-te="అప్పు" data-en="Credit">అప్పు</button>
+                    <button type="button" class="dash-filter-chip" data-fin-type="payment" data-te="చెల్లింపు" data-en="Payments">చెల్లింపు</button>
+                  </div>
+                  <p id="fin-summary-line" class="dash-period-summary"></p>
+                  <div class="fin-report-grid">
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="అప్పు లావాదేవీలు" data-en="Credit Transactions">అప్పు లావాదేవీలు</h4>
+                      <div id="fin-credit-list" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="చెల్లింపు లావాదేవీలు" data-en="Payment Transactions">చెల్లింపు లావాదేవీలు</h4>
+                      <div id="fin-payment-list" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="కస్టమర్ బాకీ" data-en="Customer Outstanding Balances">కస్టమర్ బాకీ</h4>
+                      <div id="fin-balance-list" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="ఖాతా కార్యకలాపాలు" data-en="Ledger Activity">ఖాతా కార్యకలాపాలు</h4>
+                      <div id="fin-activity-list" class="dash-activity-list"></div>
+                    </div>
+                  </div>
+                </details>
+                <details id="operations-report-details" class="dash-activity-details">
+                  <summary class="text-input-toggle">
+                    <span>ఆర్డర్ & కొనుగోలు నివేదిక</span>
+                    <span class="text-input-toggle-en">Order & Purchase Reports</span>
+                  </summary>
+                  <div class="fin-report-grid">
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="పెండింగ్ కొనుగోళ్లు" data-en="Pending Purchases">పెండింగ్ కొనుగోళ్లు</h4>
+                      <div id="ops-pending-purchases" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="పూర్తయిన కొనుగోళ్లు" data-en="Completed Purchases">పూర్తయిన కొనుగోళ్లు</h4>
+                      <div id="ops-completed-purchases" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="ఈరోజు ఆర్డర్లు" data-en="Orders Due Today">ఈరోజు ఆర్డర్లు</h4>
+                      <div id="ops-orders-today" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="రేపటి ఆర్డర్లు" data-en="Orders Due Tomorrow">రేపటి ఆర్డర్లు</h4>
+                      <div id="ops-orders-tomorrow" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="ఆలస్యమైన ఆర్డర్లు" data-en="Overdue Orders">ఆలస్యమైన ఆర్డర్లు</h4>
+                      <div id="ops-orders-overdue" class="dash-activity-list"></div>
+                    </div>
+                    <div class="fin-report-block">
+                      <h4 class="fin-report-heading" data-te="పూర్తయిన ఆర్డర్లు" data-en="Completed Orders">పూర్తయిన ఆర్డర్లు</h4>
+                      <div id="ops-orders-completed" class="dash-activity-list"></div>
+                    </div>
+                  </div>
+                </details>
+              </section>
+            </section>
+
+            <!-- PAGE 2: CREDIT & CUSTOMERS -->
+            <section id="page-credit" class="app-page" data-page="credit" aria-label="Credit and customers" hidden>
+              <section class="customers-section" aria-label="Customers">
+                <div class="section-header">
+                  <div class="section-title-group">
+                    <h2 class="section-title" data-te="కస్టమర్‌లు" data-en="Customers & Credit">కస్టమర్‌లు</h2>
+                    <span id="customers-count" class="section-count">0</span>
+                  </div>
+                  <button id="btn-add-customer" class="btn-add-customer" type="button" data-te="+ కొత్త కస్టమర్" data-en="+ Add Customer">
+                    + కొత్త కస్టమర్
+                  </button>
+                </div>
+                <div class="customers-toolbar">
+                  <input
+                    id="customer-search"
+                    class="customer-search"
+                    type="text"
+                    placeholder="పేరు లేదా ఫోన్ వెతకండి..."
+                    data-placeholder-te="పేరు లేదా ఫోన్ వెతకండి..."
+                    data-placeholder-en="Search by name or phone..."
+                    autocomplete="off"
+                  />
+                  <label class="archive-toggle">
+                    <input id="toggle-archived" type="checkbox" />
+                    <span data-te="ఆర్కైవ్ చేసినవి" data-en="Show archived">ఆర్కైవ్ చేసినవి</span>
+                  </label>
+                </div>
+                <div id="customer-list" class="customer-list"></div>
+                <p id="customers-error" class="inline-error">
+                  కస్టమర్‌లు తీసుకోలేకపోయింది · Could not load customers
+                </p>
+              </section>
+
+              <section class="undo-section">
+                <button id="btn-undo" class="btn btn-undo" type="button">
+                  ↺ అన్డూ <span class="btn-en">Undo last</span>
+                </button>
+                <p id="undo-hint" class="undo-hint"></p>
+              </section>
+            </section>
+
+            <!-- PAGE 3: STOCK & PURCHASE LIST -->
+            <section id="page-stock" class="app-page" data-page="stock" aria-label="Stock and purchase list" hidden>
+              <section class="reminders-section" aria-label="Purchase and restock list">
+                <div class="section-header">
+                  <div class="section-title-group">
+                    <h2 class="section-title" data-te="కొనుగోలు జాబితా" data-en="Stock & Purchase List">కొనుగోలు జాబితా</h2>
+                    <span id="reminders-count" class="section-count">0</span>
+                  </div>
+                  <button id="btn-add-reminder" class="btn-add-customer" type="button" data-te="+ వస్తువు" data-en="+ Add Item">
+                    + వస్తువు
+                  </button>
+                </div>
+                <div class="reminders-toolbar">
+                  <select id="rem-filter-status" class="text-input" aria-label="Filter purchase status">
+                    <option value="pending">బాకీ · Pending</option>
+                    <option value="completed">కొన్నవి · Purchased</option>
+                    <option value="cancelled">రద్దు · Cancelled</option>
+                    <option value="all">అన్నీ · All</option>
+                  </select>
+                  <input id="rem-filter-date" class="text-input" type="date" aria-label="Filter purchase date" />
+                  <button id="btn-rem-clear-date" class="btn btn-secondary btn-sm" type="button">✕ Clear</button>
+                </div>
+                <div id="reminder-form" class="reminder-form" hidden>
+                  <div class="reminder-form-grid">
+                    <input id="rem-item-input" class="text-input" type="text" placeholder="వస్తువు · Item *" autocomplete="off" />
+                    <input id="rem-qty-input" class="text-input" type="text" inputmode="decimal" placeholder="పరిమాణం · Qty" autocomplete="off" />
+                    <input id="rem-unit-input" class="text-input" type="text" placeholder="యూనిట్ · Unit (kg, bags)" autocomplete="off" />
+                    <input id="rem-date-input" class="text-input" type="date" />
+                    <input id="rem-notes-input" class="text-input reminder-notes-input" type="text" placeholder="నోట్స్ · Notes (optional)" autocomplete="off" />
+                  </div>
+                  <p id="rem-form-error" class="inline-error"></p>
+                  <div id="rem-duplicate-box" class="similar-warning" hidden></div>
+                  <div class="reminder-form-actions">
+                    <button id="btn-save-reminder" class="btn btn-confirm btn-sm" type="button">
+                      సేవ్ చేయి <span class="btn-en">Save</span>
+                    </button>
+                    <button id="btn-cancel-reminder" class="btn btn-secondary btn-sm" type="button">
+                      వద్దు <span class="btn-en">Cancel</span>
+                    </button>
+                  </div>
+                </div>
+                <div id="reminder-list" class="reminder-list"></div>
+                <p id="reminders-error" class="inline-error">
+                  కొనుగోలు జాబితా తీసుకోలేకపోయింది · Could not load purchase list
+                </p>
+              </section>
+            </section>
+
+            <!-- PAGE 4: ORDERS -->
+            <section id="page-orders" class="app-page" data-page="orders" aria-label="Customer orders" hidden>
+              <section class="orders-section" aria-label="Customer orders">
+                <div class="section-header">
+                  <div class="section-title-group">
+                    <h2 class="section-title" data-te="కస్టమర్ ఆర్డర్లు" data-en="Customer Orders">కస్టమర్ ఆర్డర్లు</h2>
+                    <span id="orders-count" class="section-count">0</span>
+                  </div>
+                  <button id="btn-add-order" class="btn-add-customer" type="button" data-te="+ ఆర్డర్" data-en="+ New Order">
+                    + ఆర్డర్
+                  </button>
+                </div>
+                <div class="orders-toolbar">
+                  <input id="ord-search" class="text-input" type="text" placeholder="కస్టమర్ పేరు లేదా ఆర్డర్ నం వెతకండి... · Search by customer" autocomplete="off" />
+                  <div class="reminders-toolbar">
+                    <select id="ord-filter-scope" class="text-input" aria-label="Order date scope">
+                      <option value="all">అన్నీ · All Dates</option>
+                      <option value="today">ఈరోజు · Today</option>
+                      <option value="tomorrow">రేపు · Tomorrow</option>
+                      <option value="upcoming">రాబోయేవి · Upcoming</option>
+                    </select>
+                    <select id="ord-filter-status" class="text-input" aria-label="Order status filter">
+                      <option value="all">అన్ని స్థితులు · All Status</option>
+                      <option value="pending">పెండింగ్ · Pending</option>
+                      <option value="packed">ప్యాక్ చేసినవి · Packed</option>
+                      <option value="ready">సిద్ధం · Ready</option>
+                      <option value="delivered">డెలివరీ అయింది · Delivered</option>
+                      <option value="cancelled">రద్దు · Cancelled</option>
+                      <option value="draft">డ్రాఫ్ట్ · Draft</option>
+                    </select>
+                    <input id="ord-filter-date" class="text-input" type="date" aria-label="Filter by required date" />
+                    <button id="btn-ord-clear-filters" class="btn btn-secondary btn-sm" type="button" data-te="✕ ఫిల్టర్లు" data-en="✕ Clear Filters">✕ ఫిల్టర్లు</button>
+                    <button id="btn-ord-clear-selected" class="btn btn-secondary btn-sm" type="button" disabled data-te="🗑 ఎంచుకున్నవి తొలగించు" data-en="🗑 Delete Selected">🗑 ఎంచుకున్నవి తొలగించు</button>
+                  </div>
+                </div>
+                <div id="order-form" class="reminder-form" hidden>
+                  <div class="reminder-form-grid">
+                    <select id="ord-customer-select" class="text-input" aria-label="Customer for order"></select>
+                    <input id="ord-order-date-input" class="text-input" type="date" aria-label="Order date" title="ఆర్డర్ తేదీ · Order Date" />
+                    <input id="ord-date-input" class="text-input" type="date" aria-label="Required delivery date" title="డెలివరీ తేదీ · Required Date" />
+                  </div>
+                  <div id="ord-guest-fields" class="reminder-form-grid" hidden>
+                    <input id="ord-guest-name-input" class="text-input" type="text" placeholder="కస్టమర్ పేరు · Guest Name *" autocomplete="off" />
+                    <input id="ord-guest-phone-input" class="text-input" type="tel" placeholder="ఫోన్ నంబర్ · Guest Phone (optional)" autocomplete="off" />
+                  </div>
+                  <div id="ord-items-container" class="ord-items-container"></div>
+                  <button id="btn-ord-add-item" class="btn-secondary btn-sm ord-add-item-btn" type="button">
+                    + మరో వస్తువు · Add Item Row
+                  </button>
+                  <input id="ord-notes-input" class="text-input reminder-notes-input" type="text" placeholder="నోట్స్ · Notes (e.g. Evening pickup, Parcel)" autocomplete="off" />
+                  <input id="ord-instructions-input" class="text-input reminder-notes-input" type="text" placeholder="ప్రత్యేక సూచనలు · Special instructions (e.g. Happy Birthday ani rayali)" autocomplete="off" />
+                  <p id="ord-form-error" class="inline-error"></p>
+                  <div class="reminder-form-actions">
+                    <button id="btn-save-order" class="btn btn-confirm btn-sm" type="button">
+                      ఆర్డర్ సేవ్ చేయి <span class="btn-en">Save Order</span>
+                    </button>
+                    <button id="btn-cancel-order" class="btn btn-secondary btn-sm" type="button">
+                      వద్దు <span class="btn-en">Cancel</span>
+                    </button>
+                  </div>
+                </div>
+                <div id="order-list" class="reminder-list"></div>
+                <p id="orders-error" class="inline-error">
+                  ఆర్డర్లు తీసుకోలేకపోయింది · Could not load orders
+                </p>
+              </section>
+            </section>
+          </main>
+        </div>
+
+        <!-- ================= LEDGER VIEW ================= -->
+        <div id="ledger-view" class="view">
+          <header class="ledger-header">
+            <button id="btn-back" class="btn-back" type="button" aria-label="వెనక్కి — Back">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                <path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12Z" />
               </svg>
-            </span>
-            <span id="mic-label" class="mic-label">మాట్లాడండి</span>
-            <span id="mic-label-en" class="mic-label-en">Speak</span>
-          </button>
-          <span id="record-timer" class="record-timer">00:00</span>
+              <span>వెనక్కి</span>
+            </button>
+            <h2 id="ledger-name" class="ledger-name"></h2>
+            <span id="ledger-status-badge" class="customer-archived-badge" hidden>ఆర్కైవ్ · Archived</span>
+          </header>
+          <div id="customer-detail-card" class="customer-detail-card">
+            <div class="customer-detail-meta">
+              <p id="ledger-phone" class="customer-detail-line"></p>
+              <p id="ledger-notes" class="customer-detail-line"></p>
+            </div>
+            <div class="customer-detail-actions">
+              <button id="btn-edit-customer" class="btn-detail-action" type="button">
+                సవరించు · Edit
+              </button>
+              <button id="btn-toggle-archive" class="btn-detail-action btn-detail-archive" type="button">
+                ఆర్కైవ్ · Archive
+              </button>
+            </div>
+          </div>
+          <div class="ledger-balance-box">
+            <p class="ledger-balance-label">ప్రస్తుత బాకీ · Current Balance</p>
+            <p id="ledger-balance" class="ledger-balance-value">₹0</p>
+            <div class="ledger-action-buttons">
+              <button id="btn-add-credit" class="btn-add-customer" type="button">
+                + అప్పు రాయి <span class="btn-en">Add Credit</span>
+              </button>
+              <button id="btn-add-payment" class="btn-add-payment" type="button">
+                + చెల్లింపు <span class="btn-en">Add Payment</span>
+              </button>
+              <button id="btn-ledger-undo" class="btn-detail-action btn-ledger-undo" type="button">
+                ↺ అన్డూ · Undo Last
+              </button>
+            </div>
+          </div>
+          <div id="ledger-list" class="ledger-list"></div>
+          <p id="ledger-error" class="inline-error">
+            లెడ్జర్ తీసుకోలేకపోయింది · Could not load ledger
+          </p>
         </div>
-        <p id="voice-hint" class="voice-hint">మాట్లాడటానికి ట్యాప్ చేయండి</p>
+      </div>
 
-        <!-- Transcript display -->
-        <div id="transcript-box" class="transcript-box">
-          <p class="transcript-label">మీరు చెప్పింది</p>
-          <p id="transcript-text" class="transcript-text"></p>
-        </div>
-      </section>
+      <!-- Mobile Bottom Navigation (2 left + central mic slot + 2 right) -->
+      <nav id="bottom-nav" class="bottom-nav" aria-label="Bottom navigation">
+        <button type="button" class="bottom-nav-item active" data-nav-page="dashboard" aria-current="page">
+          <span class="nav-icon" aria-hidden="true">🏠</span>
+          <span class="nav-label">డాష్‌బోర్డ్</span>
+          <span class="nav-label-en">Dashboard</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav-page="credit">
+          <span class="nav-icon" aria-hidden="true">📒</span>
+          <span class="nav-label">అప్పు</span>
+          <span class="nav-label-en">Credit</span>
+        </button>
+        <div class="bottom-nav-spacer" aria-hidden="true"></div>
+        <button type="button" class="bottom-nav-item" data-nav-page="stock">
+          <span class="nav-icon" aria-hidden="true">📦</span>
+          <span class="nav-label">సరుకు</span>
+          <span class="nav-label-en">Stock</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav-page="orders">
+          <span class="nav-icon" aria-hidden="true">🧾</span>
+          <span class="nav-label">ఆర్డర్లు</span>
+          <span class="nav-label-en">Orders</span>
+        </button>
+      </nav>
 
-      <!-- D & E. Confirmation card (transaction + customer creation) -->
-      <section id="confirm-card" class="confirm-card" aria-live="polite">
-        <h2 id="confirm-title" class="confirm-title"></h2>
-        <p id="confirm-title-en" class="confirm-title-en"></p>
-        <div id="confirm-body" class="confirm-body"></div>
-        <div class="confirm-buttons">
+      <!-- Persistent Global Voice Button -->
+      <button
+        id="global-voice-btn"
+        class="global-voice-btn"
+        type="button"
+        aria-label="మాట్లాడండి — Global voice assistant"
+        aria-expanded="false"
+        aria-controls="voice-panel"
+      >
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true">
+          <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z" />
+          <path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" />
+        </svg>
+      </button>
+
+      <!-- Global Voice Interaction Panel (Bottom Sheet on mobile, Dialog on desktop) -->
+      <div id="voice-panel-backdrop" class="voice-panel-backdrop" hidden></div>
+      <section
+        id="voice-panel"
+        class="voice-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Voice assistant"
+        hidden
+      >
+        <div class="voice-panel-handle" aria-hidden="true"></div>
+        <div class="voice-panel-header">
+          <span id="voice-context-pill" class="voice-context-pill">సందర్భం: డాష్‌బోర్డ్ · Dashboard</span>
           <button
-            id="btn-confirm"
-            class="btn btn-confirm"
+            id="btn-close-voice-panel"
+            class="btn-close-voice-panel"
             type="button"
+            aria-label="వాయిస్ ప్యానెల్ మూసివేయండి — Close voice assistant"
           >
-            <span class="btn-tick">✓</span> అవును
-            <span class="btn-en">Confirm</span>
-          </button>
-          <button
-            id="btn-cancel"
-            class="btn btn-cancel"
-            type="button"
-          >
-            <span class="btn-cross">✕</span> వద్దు
-            <span class="btn-en">Cancel</span>
+            ✕
           </button>
         </div>
-        <div id="confirm-spinner" class="spinner-inline">
-          <span class="spinner"></span>
-          <span class="spinner-text">నిర్ధారిస్తున్నాను...</span>
-        </div>
-      </section>
 
-      <!-- H. Manual text input -->
-      <section class="text-input-section" aria-label="Manual text input">
-        <details class="text-input-collapse">
-          <summary class="text-input-toggle">
-            <span>టైప్ చేయండి</span>
-            <span class="text-input-toggle-en">Type instead</span>
-          </summary>
-          <div class="text-input-row">
-            <input
-              id="text-input"
-              class="text-input"
-              type="text"
-              placeholder="ఉదా: రాము దగ్గర 500 రూపాయలు అప్పు ఇచ్చాను"
-              autocomplete="off"
-            />
-            <button id="btn-send-text" class="btn btn-send" type="button">
-              పంపండి
-              <span class="btn-en">Send</span>
+        <div class="voice-section" aria-label="Voice recording">
+          <div class="mic-wrap">
+            <button
+              id="mic-button"
+              class="mic-button"
+              type="button"
+              aria-label="మాట్లాడండి — Speak"
+            >
+              <span id="mic-icon" class="mic-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
+                  <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z" />
+                  <path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" />
+                </svg>
+              </span>
+              <span id="mic-label" class="mic-label">మాట్లాడండి</span>
+              <span id="mic-label-en" class="mic-label-en">Speak</span>
+            </button>
+            <span id="record-timer" class="record-timer">00:00</span>
+            <button id="btn-cancel-recording" class="btn btn-secondary btn-sm" type="button" hidden>
+              ✕ రద్దు · Cancel
             </button>
           </div>
-          <div id="send-spinner" class="spinner-inline">
+          <p id="voice-hint" class="voice-hint">మాట్లాడటానికి ట్యాప్ చేయండి</p>
+
+          <div id="voice-processing-indicator" class="spinner-inline" hidden>
             <span class="spinner"></span>
-            <span class="spinner-text">పంపుతున్నాను...</span>
+            <span class="spinner-text">ప్రాసెస్ చేస్తున్నాను... · Processing...</span>
           </div>
-        </details>
-      </section>
 
-      <!-- F. Customer list -->
-      <section class="customers-section" aria-label="Customers">
-        <div class="section-header">
-          <h2 class="section-title">కస్టమర్‌లు</h2>
-          <span id="customers-count" class="section-count">0</span>
+          <div id="transcript-box" class="transcript-box">
+            <p class="transcript-label">మీరు చెప్పింది</p>
+            <p id="transcript-text" class="transcript-text"></p>
+          </div>
+
+          <div id="voice-error-box" class="voice-error-box" hidden>
+            <p id="voice-error-text" class="inline-error show"></p>
+            <button id="btn-voice-retry" class="btn btn-secondary btn-sm" type="button">
+              ↻ మళ్లీ ప్రయత్నించండి · Retry
+            </button>
+          </div>
         </div>
-        <input
-          id="customer-search"
-          class="customer-search"
-          type="text"
-          placeholder="కస్టమర్ వెతకండి..."
-          autocomplete="off"
-        />
-        <div id="customer-list" class="customer-list"></div>
-        <p id="customers-error" class="inline-error">
-          కస్టమర్‌లు తీసుకోలేకపోయింది · Could not load customers
-        </p>
-      </section>
 
-      <!-- I. Undo -->
-      <section class="undo-section">
-        <button id="btn-undo" class="btn btn-undo" type="button">
-          ↺ అన్డూ <span class="btn-en">Undo last</span>
-        </button>
-        <p id="undo-hint" class="undo-hint"></p>
-      </section>
-    </div>
+        <!-- Confirmation / Clarification card -->
+        <section id="confirm-card" class="confirm-card" aria-live="polite">
+          <h2 id="confirm-title" class="confirm-title"></h2>
+          <p id="confirm-title-en" class="confirm-title-en"></p>
+          <div id="confirm-body" class="confirm-body"></div>
+          <div id="confirm-edit-panel" class="confirm-edit-panel" hidden>
+            <div class="confirm-edit-grid">
+              <label class="modal-field">
+                <span>రకం · Type</span>
+                <select id="confirm-edit-type" class="text-input">
+                  <option value="credit">అప్పు (Credit)</option>
+                  <option value="payment">చెల్లింపు (Payment)</option>
+                </select>
+              </label>
+              <label class="modal-field">
+                <span>కస్టమర్ · Customer</span>
+                <select id="confirm-edit-customer" class="text-input"></select>
+              </label>
+              <label class="modal-field">
+                <span>మొత్తం (₹) · Amount</span>
+                <input id="confirm-edit-amount" class="text-input" type="number" step="0.01" min="0.01" />
+              </label>
+              <label class="modal-field">
+                <span>వివరణ · Description</span>
+                <input id="confirm-edit-desc" class="text-input" type="text" placeholder="ఐచ్ఛికం · Optional" />
+              </label>
+            </div>
+            <p id="confirm-edit-error" class="form-error" role="alert"></p>
+            <div class="confirm-edit-actions">
+              <button id="btn-save-correction" class="btn btn-confirm btn-sm" type="button">
+                ✓ మార్పు సేవ్ చేయండి
+                <span class="btn-en">Apply Change</span>
+              </button>
+              <button id="btn-cancel-correction" class="btn btn-secondary btn-sm" type="button">
+                వెనుకకు
+                <span class="btn-en">Back</span>
+              </button>
+            </div>
+          </div>
+          <div class="confirm-buttons">
+            <button id="btn-confirm" class="btn btn-confirm" type="button">
+              <span class="btn-tick">✓</span> అవును
+              <span class="btn-en">Confirm</span>
+            </button>
+            <button id="btn-correct" class="btn btn-correct" type="button" hidden>
+              <span class="btn-tick">✎</span> మార్చు
+              <span class="btn-en">Correct</span>
+            </button>
+            <button id="btn-cancel" class="btn btn-cancel" type="button">
+              <span class="btn-cross">✕</span> వద్దు
+              <span class="btn-en">Cancel</span>
+            </button>
+          </div>
+          <div id="confirm-spinner" class="spinner-inline">
+            <span class="spinner"></span>
+            <span class="spinner-text">నిర్ధారిస్తున్నాను...</span>
+          </div>
+        </section>
 
-    <!-- ================= LEDGER VIEW ================= -->
-    <div id="ledger-view" class="view">
-      <header class="ledger-header">
-        <button id="btn-back" class="btn-back" type="button" aria-label="వెనక్కి — Back">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-            <path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12Z" />
-          </svg>
-          <span>వెనక్కి</span>
-        </button>
-        <h2 id="ledger-name" class="ledger-name"></h2>
-      </header>
-      <div class="ledger-balance-box">
-        <p class="ledger-balance-label">ప్రస్తుత బాకీ · Current Balance</p>
-        <p id="ledger-balance" class="ledger-balance-value">₹0</p>
-      </div>
-      <div id="ledger-list" class="ledger-list"></div>
-      <p id="ledger-error" class="inline-error">
-        లెడ్జర్ తీసుకోలేకపోయింది · Could not load ledger
-      </p>
+        <!-- Manual text input inside Global Voice Panel -->
+        <section class="text-input-section" aria-label="Manual text input">
+          <details class="text-input-collapse" open>
+            <summary class="text-input-toggle">
+              <span>టైప్ చేయండి</span>
+              <span class="text-input-toggle-en">Type command</span>
+            </summary>
+            <div class="text-input-row">
+              <input
+                id="text-input"
+                class="text-input"
+                type="text"
+                placeholder="ఉదా: రాము దగ్గర 500 రూపాయలు అప్పు ఇచ్చాను"
+                autocomplete="off"
+              />
+              <button id="btn-send-text" class="btn btn-send" type="button">
+                పంపండి
+                <span class="btn-en">Send</span>
+              </button>
+            </div>
+            <div id="send-spinner" class="spinner-inline">
+              <span class="spinner"></span>
+              <span class="spinner-text">పంపుతున్నాను...</span>
+            </div>
+          </details>
+        </section>
+      </section>
     </div>
 
     <!-- ================= TOAST ================= -->
@@ -207,6 +637,79 @@
       <div class="toast-body">
         <p id="toast-title" class="toast-title"></p>
         <p id="toast-en" class="toast-en"></p>
+      </div>
+    </div>
+
+    <!-- ================= MODAL (customer add/edit) ================= -->
+    <div id="customer-modal" class="modal-overlay" role="dialog" aria-modal="true">
+      <div class="modal customer-modal-box">
+        <h3 id="customer-modal-title" class="modal-title">కొత్త కస్టమర్</h3>
+        <p id="customer-modal-title-en" class="modal-title-en">Add Customer</p>
+        <div class="customer-form-group">
+          <label class="customer-form-label" for="cust-name-input">పేరు · Name *</label>
+          <input id="cust-name-input" class="text-input" type="text" placeholder="ఉదా: రాము" autocomplete="off" />
+        </div>
+        <div class="customer-form-group">
+          <label class="customer-form-label" for="cust-phone-input">ఫోన్ నంబర్ · Phone (ఐచ్ఛికం · optional)</label>
+          <input id="cust-phone-input" class="text-input" type="tel" placeholder="ఉదా: 9876543210" autocomplete="off" />
+        </div>
+        <div class="customer-form-group">
+          <label class="customer-form-label" for="cust-notes-input">గమనికలు · Notes (ఐచ్ఛికం · optional)</label>
+          <input id="cust-notes-input" class="text-input" type="text" placeholder="ఉదా: వీధి చివర ఇల్లు" autocomplete="off" />
+        </div>
+        <p id="cust-form-error" class="inline-error"></p>
+        <div id="cust-similar-box" class="similar-warning-box" hidden></div>
+        <div class="modal-buttons">
+          <button id="btn-save-customer" class="btn btn-confirm" type="button">
+            సేవ్ చేయి <span class="btn-en">Save</span>
+          </button>
+          <button id="btn-cancel-customer-modal" class="btn btn-cancel" type="button">
+            వద్దు <span class="btn-en">Cancel</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= MODAL (add credit / payment) ================= -->
+    <div id="credit-modal" class="modal-overlay" role="dialog" aria-modal="true">
+      <div class="modal customer-modal-box">
+        <h3 id="credit-modal-title" class="modal-title">అప్పు రాయి</h3>
+        <p id="credit-modal-title-en" class="modal-title-en">Add Credit Entry</p>
+        <div class="customer-form-group">
+          <label class="customer-form-label" for="credit-amount-input">మొత్తం (₹) · Amount *</label>
+          <input id="credit-amount-input" class="text-input" type="text" inputmode="decimal" placeholder="ఉదా: 500 లేదా 125.50" autocomplete="off" />
+        </div>
+        <div class="customer-form-group">
+          <label class="customer-form-label" for="credit-desc-input">వివరణ · Description (ఐచ్ఛికం · optional)</label>
+          <input id="credit-desc-input" class="text-input" type="text" placeholder="ఉదా: బియ్యం, పప్పు" autocomplete="off" />
+        </div>
+        <div class="customer-form-group">
+          <label class="customer-form-label" for="credit-date-input">తేదీ · Transaction Date</label>
+          <input id="credit-date-input" class="text-input" type="date" />
+        </div>
+        <p id="credit-form-error" class="inline-error"></p>
+        <div class="modal-buttons">
+          <button id="btn-save-credit" class="btn btn-confirm" type="button">
+            సేవ్ చేయి <span class="btn-en">Save</span>
+          </button>
+          <button id="btn-cancel-credit-modal" class="btn btn-cancel" type="button">
+            వద్దు <span class="btn-en">Cancel</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= MODAL (order detail) ================= -->
+    <div id="order-detail-modal" class="modal-overlay" role="dialog" aria-modal="true">
+      <div class="modal customer-modal-box">
+        <h3 id="ord-detail-title" class="modal-title">ఆర్డర్ వివరాలు</h3>
+        <p id="ord-detail-subtitle" class="modal-title-en">Order Details</p>
+        <div id="ord-detail-body" class="confirm-body"></div>
+        <div class="modal-buttons">
+          <button id="btn-ord-detail-close" class="btn btn-secondary" type="button">
+            మూసివేయండి <span class="btn-en">Close</span>
+          </button>
+        </div>
       </div>
     </div>
 

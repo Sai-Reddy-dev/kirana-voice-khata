@@ -15,7 +15,7 @@ Return exactly one valid JSON object with these fields and no other keys:
 - "amount_ambiguous": a boolean. Set true when multiple amounts or unclear amount wording prevents identifying one reliable amount; in that case "amount" must be null. Otherwise set false, including when an amount is simply not stated.
 - "description": a concise description supported by the utterance, or null when none is useful. Do not put guessed facts here.
 
-For non-transaction intents, "amount" should be null and "items" should normally be []. Item quantity belongs only in the relevant item's "quantity" field and must never be copied into "amount". Telugu number words and amount expressions may be used, but if you cannot interpret them reliably, set "amount" to null and "amount_ambiguous" to true. A missing customer name must be null. Preserve a clear customer name as spoken; do not infer one from context. Output JSON only: no markdown, commentary, or surrounding text.
+For non-transaction intents, "amount" should be null and "items" should normally be []. Item quantity belongs only in the relevant item's "quantity" field and must never be copied into "amount". Telugu number words (such as vanda=100, iravai=20, muppai=30, yabhai=50, enabhai=80, rendu vandalu=200, aidu vandalu=500) and amount expressions may be used, but if you cannot interpret them reliably or the amount is uncertain (e.g. "leka", "or", "sumaru"), set "amount" to null and "amount_ambiguous" to true. A missing customer name must be null. Preserve a clear customer name as spoken; do not infer one from context. Output JSON only: no markdown, commentary, or surrounding text.
 
 Examples:
 
@@ -28,11 +28,23 @@ JSON: {"intent":"add_credit","customer_name":"Sita","amount":null,"items":[{"nam
 Utterance: Ramesh ki 2 kilo biyyam 250 rupayalu appu
 JSON: {"intent":"add_credit","customer_name":"Ramesh","amount":250,"items":[{"name":"biyyam","quantity":2,"unit":"kilo"}],"confidence":"high","amount_ambiguous":false,"description":"biyyam"}
 
+Utterance: Ramesh ki 500 rupayalu appu rayi.
+JSON: {"intent":"add_credit","customer_name":"Ramesh","amount":500,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
+
+Utterance: Ramesh ki 1000 rupees credit add chey.
+JSON: {"intent":"add_credit","customer_name":"Ramesh","amount":1000,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
+
 Utterance: రవి 500 కట్టాడు
 JSON: {"intent":"add_payment","customer_name":"రవి","amount":500,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
 
 Utterance: Lakshmi 300 rupayalu pay chesindi
 JSON: {"intent":"add_payment","customer_name":"Lakshmi","amount":300,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
+
+Utterance: Ramesh 200 rupees ichadu.
+JSON: {"intent":"add_payment","customer_name":"Ramesh","amount":200,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
+
+Utterance: Suresh daggara 500 collect chesanu.
+JSON: {"intent":"add_payment","customer_name":"Suresh","amount":500,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
 
 Utterance: సురేష్ బాకీ ఎంత ఉంది?
 JSON: {"intent":"check_balance","customer_name":"సురేష్","amount":null,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
@@ -48,6 +60,12 @@ JSON: {"intent":"daily_summary","customer_name":null,"amount":null,"items":[],"c
 
 Utterance: మోహన్ చివరి ఎంట్రీ undo చేయి
 JSON: {"intent":"undo_last","customer_name":"మోహన్","amount":null,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
+
+Utterance: చివరి లావాదేవీ రద్దు చేయి
+JSON: {"intent":"undo_last","customer_name":null,"amount":null,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
+
+Utterance: చివరిది తీసేయి
+JSON: {"intent":"undo_last","customer_name":null,"amount":null,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}
 
 Utterance: last transaction cancel cheyyi
 JSON: {"intent":"undo_last","customer_name":null,"amount":null,"items":[],"confidence":"high","amount_ambiguous":false,"description":null}

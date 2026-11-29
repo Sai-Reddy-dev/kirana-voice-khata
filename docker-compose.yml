@@ -1,0 +1,36 @@
+# Run with: docker compose up --build
+# Access the application in your browser at: http://localhost:10000
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-10000}:${PORT:-10000}"
+    environment:
+      PORT: "${PORT:-10000}"
+      APP_URL: "http://localhost:${PORT:-10000}"
+      DATABASE_PATH: "/var/data/kirana.db"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      PRISMA_API_KEY: "${PRISMA_API_KEY:-}"
+      PRISMA_BASE_URL: "${PRISMA_BASE_URL:-https://api.vachana.ai/stt/v3}"
+      TIMBRE_API_KEY: "${TIMBRE_API_KEY:-}"
+      TIMBRE_BASE_URL: "${TIMBRE_BASE_URL:-https://api.vachana.ai/api/v1/tts/inference}"
+    volumes:
+      - kirana_data:/var/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; port = os.getenv('PORT', '10000'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health/ready', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  kirana_data:

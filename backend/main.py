@@ -1,85 +1,82 @@
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-import base64
-import hmac
+import logging
 import os
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .database import init_db
+from . import config
+from .database import DatabaseConnectionError, check_database_health, init_db
+from .errors import register_exception_handlers
 from .routes import router
 
 
-FRONTEND_DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+_LOGGER = logging.getLogger(__name__)
+FRONTEND_DIST_DIR = config.DEFAULT_FRONTEND_DIST_DIR
+
+
+def collect_readiness_checks() -> dict[str, Any]:
+    """Inspect database connectivity, prompt assets, frontend dist, and optional AI flags."""
+    db_status = check_database_health()
+    prompt_ready = config.EXTRACT_SYSTEM_PROMPT_PATH.is_file()
+    frontend_ready = (FRONTEND_DIST_DIR / "index.html").is_file()
+    optional_integrations = config.get_feature_configuration_status()
+    ready = bool(
+        db_status.get("connected")
+        and int(db_status.get("schema_version") or 0) >= config.SCHEMA_VERSION
+        and prompt_ready
+    )
+    return {
+        "ready": ready,
+        "database": db_status,
+        "checks": {
+            "prompt_template": prompt_ready,
+            "frontend_dist": frontend_ready,
+        },
+        "optional_integrations": optional_integrations,
+    }
+
+
+def run_startup_checks(application: FastAPI | None = None) -> dict[str, Any]:
+    """Initialize SQLite schema/migrations and verify core startup readiness."""
+    init_db()
+    status = collect_readiness_checks()
+    if not status["database"].get("connected"):
+        raise DatabaseConnectionError("Startup database health verification failed")
+
+    missing_optional = [
+        name for name, configured in status["optional_integrations"].items() if not configured
+    ]
+    if missing_optional:
+        _LOGGER.warning(
+            "Starting without optional external AI keys configured for: %s",
+            ", ".join(missing_optional),
+        )
+    if not status["checks"]["prompt_template"]:
+        _LOGGER.warning("Extraction system prompt template file is missing")
+    if application is not None:
+        application.state.startup_status = status
+    port = os.getenv("PORT", "8000")
+    logging.getLogger("uvicorn.error").info(
+        "Open Kirana Voice Khata in your browser: http://localhost:%s",
+        port,
+    )
+    return status
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
-    init_db()
+async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
+    run_startup_checks(application)
     yield
 
 
 app = FastAPI(title="Kirana Voice Khata", lifespan=lifespan)
+register_exception_handlers(app)
 app.include_router(router)
-
-
-@app.middleware("http")
-async def demo_access(request: Request, call_next):
-    if request.url.path == "/health":
-        return await call_next(request)
-
-    running_on_render = os.getenv("RENDER", "").strip().lower() == "true"
-    auth_configured = os.getenv("DEMO_AUTH_REQUIRED", "false").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
-    auth_required = running_on_render or auth_configured
-    if not auth_required:
-        return await call_next(request)
-
-    username = os.getenv("DEMO_USERNAME")
-    password = os.getenv("DEMO_PASSWORD")
-    if not username or not password:
-        return JSONResponse(
-            status_code=503,
-            content={"detail": "Demo access is not configured"},
-        )
-
-    authorization = request.headers.get("authorization", "")
-    scheme, _, credentials = authorization.partition(" ")
-    if scheme.lower() != "basic" or not credentials:
-        return JSONResponse(
-            status_code=401,
-            content={"detail": "Authentication required"},
-            headers={"WWW-Authenticate": 'Basic realm="Kirana Voice Khata Demo"'},
-        )
-
-    try:
-        decoded = base64.b64decode(credentials, validate=True).decode("utf-8")
-        supplied_username, separator, supplied_password = decoded.partition(":")
-    except (ValueError, UnicodeDecodeError):
-        separator = ""
-        supplied_username = ""
-        supplied_password = ""
-
-    username_matches = hmac.compare_digest(
-        supplied_username.encode("utf-8"), username.encode("utf-8")
-    )
-    password_matches = hmac.compare_digest(
-        supplied_password.encode("utf-8"), password.encode("utf-8")
-    )
-    if not separator or not (username_matches and password_matches):
-        return JSONResponse(
-            status_code=401,
-            content={"detail": "Authentication required"},
-            headers={"WWW-Authenticate": 'Basic realm="Kirana Voice Khata Demo"'},
-        )
-
-    return await call_next(request)
 
 
 @app.get("/")
@@ -93,6 +90,22 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/health/db")
+def database_health():
+    status = check_database_health()
+    if not status["connected"]:
+        return JSONResponse(status_code=503, content={"status": "unavailable", **status})
+    return {"status": "ok", **status}
+
+
+@app.get("/health/ready")
+def readiness_health():
+    status = collect_readiness_checks()
+    if not status["ready"]:
+        return JSONResponse(status_code=503, content={"status": "not_ready", **status})
+    return {"status": "ready", **status}
 
 
 @app.get("/{full_path:path}", include_in_schema=False)

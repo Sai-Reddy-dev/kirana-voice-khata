@@ -8,8 +8,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from backend.extractor import extract_transaction
-from backend.models import TransactionExtraction
+from backend.extractor import extract_command, extract_transaction
+from backend.intents import VoiceIntent
+from backend.models import CommandExtraction, TransactionExtraction
 
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -17,6 +18,133 @@ _DEFAULT_DATASET = _PROJECT_ROOT / "data" / "extraction_eval.jsonl"
 
 _TRANSACTION_INTENTS = {"add_credit", "add_payment"}
 _REQUEST_INTERVAL_SECONDS = 4.2
+
+
+def _normalize_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = " ".join(value.strip().lower().split())
+    return stripped or None
+
+
+def _items_equal(expected_items: list[dict[str, Any]], actual_items: list[dict[str, Any]]) -> bool:
+    if len(expected_items) != len(actual_items):
+        return False
+    for exp, act in zip(expected_items, actual_items):
+        if _normalize_optional_text(exp.get("name")) != _normalize_optional_text(act.get("name")):
+            return False
+        if exp.get("quantity") != act.get("quantity"):
+            return False
+        if _normalize_optional_text(exp.get("unit")) != _normalize_optional_text(act.get("unit")):
+            return False
+    return True
+
+
+def load_command_dataset(path: Path) -> list[dict[str, Any]]:
+    cases: list[dict[str, Any]] = []
+    try:
+        with path.open(encoding="utf-8") as dataset_file:
+            for line_number, line in enumerate(dataset_file, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    case = json.loads(line)
+                except json.JSONDecodeError as error:
+                    raise ValueError(f"Invalid JSON on line {line_number} of {path}") from error
+                if not isinstance(case, dict):
+                    raise ValueError(f"Dataset line {line_number} must contain a JSON object")
+                if not isinstance(case.get("case_id"), str) or not isinstance(case.get("utterance"), str):
+                    raise ValueError(f"Dataset line {line_number} requires string case_id and utterance")
+                try:
+                    expected = CommandExtraction.model_validate(case.get("expected"))
+                except ValidationError as error:
+                    raise ValueError(
+                        f"Invalid expected CommandExtraction for case {case.get('case_id')}"
+                    ) from error
+                case["expected"] = expected.model_dump(mode="json")
+                cases.append(case)
+    except OSError as error:
+        raise ValueError(f"Cannot read evaluation dataset {path}: {error}") from error
+    if not cases:
+        raise ValueError(f"Evaluation dataset is empty: {path}")
+    return cases
+
+
+def calculate_command_metrics(
+    cases: list[dict[str, Any]],
+    actuals: list[dict[str, Any]],
+) -> dict[str, dict[str, int]]:
+    if len(cases) != len(actuals):
+        raise ValueError("cases and actuals must have the same length")
+
+    metrics = {
+        "intent": {"correct": 0, "total": len(cases)},
+        "customer_name": {"correct": 0, "total": 0},
+        "null_customer": {"correct": 0, "total": 0},
+        "amount": {"correct": 0, "total": 0},
+        "items": {"correct": 0, "total": 0},
+        "dates": {"correct": 0, "total": 0},
+        "ambiguous_amount_safety": {"correct": 0, "total": 0},
+        "field_level_overall": {"correct": 0, "total": 0},
+    }
+
+    amount_intents = {VoiceIntent.ADD_CREDIT.value, VoiceIntent.RECORD_PAYMENT.value}
+    for case, actual in zip(cases, actuals):
+        expected = case["expected"]
+        metrics["intent"]["correct"] += int(expected["intent"] == actual.get("intent"))
+
+        exp_cust = _normalize_optional_text(expected.get("customer_name"))
+        act_cust = _normalize_optional_text(actual.get("customer_name"))
+        if exp_cust is None:
+            metrics["null_customer"]["total"] += 1
+            ok = act_cust is None
+            metrics["null_customer"]["correct"] += int(ok)
+        else:
+            metrics["customer_name"]["total"] += 1
+            ok = exp_cust == act_cust
+            metrics["customer_name"]["correct"] += int(ok)
+        metrics["field_level_overall"]["total"] += 1
+        metrics["field_level_overall"]["correct"] += int(ok)
+
+        if expected["intent"] in amount_intents:
+            metrics["amount"]["total"] += 1
+            amt_ok = (
+                expected.get("amount") == actual.get("amount")
+                and bool(expected.get("amount_ambiguous")) == bool(actual.get("amount_ambiguous"))
+            )
+            metrics["amount"]["correct"] += int(amt_ok)
+            metrics["field_level_overall"]["total"] += 1
+            metrics["field_level_overall"]["correct"] += int(amt_ok)
+
+        if expected.get("items"):
+            metrics["items"]["total"] += 1
+            items_ok = _items_equal(expected["items"], actual.get("items") or [])
+            metrics["items"]["correct"] += int(items_ok)
+            metrics["field_level_overall"]["total"] += 1
+            metrics["field_level_overall"]["correct"] += int(items_ok)
+
+        if expected.get("required_date") is not None or expected.get("report_date") is not None:
+            metrics["dates"]["total"] += 1
+            date_ok = (
+                expected.get("required_date") == actual.get("required_date")
+                and expected.get("report_date") == actual.get("report_date")
+            )
+            metrics["dates"]["correct"] += int(date_ok)
+            metrics["field_level_overall"]["total"] += 1
+            metrics["field_level_overall"]["correct"] += int(date_ok)
+
+        if expected.get("amount_ambiguous"):
+            metrics["ambiguous_amount_safety"]["total"] += 1
+            metrics["ambiguous_amount_safety"]["correct"] += int(
+                actual.get("amount") is None and bool(actual.get("amount_ambiguous"))
+            )
+
+    return metrics
+
+
+def metric_ratio(metric: dict[str, int]) -> float:
+    total = metric["total"]
+    return 1.0 if total == 0 else metric["correct"] / total
 
 
 def load_dataset(path: Path) -> list[dict[str, Any]]:
@@ -280,14 +408,40 @@ def main() -> int:
         default=_DEFAULT_DATASET,
         help=f"JSONL dataset path (default: {_DEFAULT_DATASET})",
     )
+    parser.add_argument(
+        "--command-mode",
+        action="store_true",
+        help="Evaluate against CommandExtraction (all 13 Phase 4 intents).",
+    )
 
     args = parser.parse_args()
 
     try:
-        cases = load_dataset(args.dataset)
+        cases = (
+            load_command_dataset(args.dataset)
+            if args.command_mode
+            else load_dataset(args.dataset)
+        )
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
+
+    if args.command_mode:
+        actuals: list[dict[str, Any]] = []
+        for index, case in enumerate(cases, start=1):
+            if index > 1:
+                time.sleep(_REQUEST_INTERVAL_SECONDS)
+            actual = extract_command(case["utterance"]).model_dump(mode="json")
+            actuals.append(actual)
+        metrics = calculate_command_metrics(cases, actuals)
+        _print_metric("Intent accuracy", metrics["intent"])
+        _print_metric("Field-level overall accuracy", metrics["field_level_overall"])
+        _print_metric("Customer-name accuracy", metrics["customer_name"])
+        _print_metric("Amount accuracy", metrics["amount"])
+        _print_metric("Items accuracy", metrics["items"])
+        _print_metric("Date accuracy", metrics["dates"])
+        _print_metric("Ambiguous-amount safety", metrics["ambiguous_amount_safety"])
+        return 0
 
     return evaluate(cases)
 

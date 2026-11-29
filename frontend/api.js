@@ -73,6 +73,45 @@ export async function getTodaySummary() {
   return adaptSummary(data);
 }
 
+export async function getDashboard({ preset, startDate, endDate } = {}) {
+  const params = new URLSearchParams();
+  if (preset) params.set("preset", preset);
+  if (startDate) params.set("start_date", startDate);
+  if (endDate) params.set("end_date", endDate);
+  const qs = params.toString();
+  return apiFetch(qs ? `/api/dashboard?${qs}` : "/api/dashboard");
+}
+
+export async function getFinancialReport({
+  preset,
+  startDate,
+  endDate,
+  customerId,
+  transactionType,
+} = {}) {
+  const params = new URLSearchParams();
+  if (preset) params.set("preset", preset);
+  if (startDate) params.set("start_date", startDate);
+  if (endDate) params.set("end_date", endDate);
+  if (customerId !== undefined && customerId !== null && customerId !== "") {
+    params.set("customer_id", String(customerId));
+  }
+  if (transactionType && transactionType !== "all") {
+    params.set("transaction_type", transactionType);
+  }
+  const qs = params.toString();
+  return apiFetch(qs ? `/api/reports/financial?${qs}` : "/api/reports/financial");
+}
+
+export async function getOperationsReport({ preset, startDate, endDate } = {}) {
+  const params = new URLSearchParams();
+  if (preset) params.set("preset", preset);
+  if (startDate) params.set("start_date", startDate);
+  if (endDate) params.set("end_date", endDate);
+  const qs = params.toString();
+  return apiFetch(qs ? `/api/reports/operations?${qs}` : "/api/reports/operations");
+}
+
 export function adaptSummary(data) {
   if (!data) return { creditToday: null, paymentsToday: null, transactionCount: null };
   return {
@@ -86,19 +125,104 @@ export function adaptSummary(data) {
 // GET /api/customers
 // Customer-list rows contain id, name, created_at; balance is unavailable.
 
-export async function getCustomers() {
-  const data = await apiFetch("/api/customers");
+export async function getCustomers({ query = "", includeArchived = false } = {}) {
+  const params = new URLSearchParams();
+  if (includeArchived) params.set("include_archived", "true");
+  const trimmed = String(query || "").trim();
+  if (trimmed) params.set("q", trimmed);
+  const qs = params.toString();
+  const data = await apiFetch(qs ? `/api/customers?${qs}` : "/api/customers");
   return adaptCustomers(data);
 }
 
-export function adaptCustomers(data) {
-  const list = Array.isArray(data) ? data : (data && data.customers) || [];
-  return list.map((c) => ({
+export function adaptCustomer(c) {
+  if (!c) return null;
+  return {
     id: pickStr(c, ["id", "customer_id"]),
     name: pickStr(c, ["name", "customer_name"]),
     balance: pickOptionalNum(c.balance),
     phone: pickStr(c, ["phone", "mobile", "phone_number"]),
-  }));
+    notes: pickStr(c, ["notes"], ""),
+    isActive: c.is_active !== false && c.is_active !== 0,
+    archivedAt: c.archived_at || null,
+    createdAt: c.created_at || null,
+    updatedAt: c.updated_at || null,
+  };
+}
+
+export function adaptCustomers(data) {
+  const list = Array.isArray(data) ? data : (data && data.customers) || [];
+  return list.map(adaptCustomer);
+}
+
+export async function getCustomer(customerId) {
+  const data = await apiFetch(`/api/customers/${encodeURIComponent(customerId)}`);
+  return adaptCustomer(data && data.customer ? data.customer : data);
+}
+
+export async function createCustomer({ name, phone = null, notes = null, confirmSimilar = false }) {
+  const payload = {
+    name: String(name || "").trim(),
+    phone: phone && String(phone).trim() ? String(phone).trim() : null,
+    notes: notes && String(notes).trim() ? String(notes).trim() : null,
+    confirm_similar: Boolean(confirmSimilar),
+  };
+  const data = await apiFetch("/api/customers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return {
+    customer: adaptCustomer(data && data.customer),
+    similarCustomers: (data && data.similar_customers) || [],
+  };
+}
+
+export async function updateCustomer(customerId, { name, phone, notes, isActive, confirmSimilar = false }) {
+  const payload = { confirm_similar: Boolean(confirmSimilar) };
+  if (name !== undefined) payload.name = String(name || "").trim();
+  if (phone !== undefined) payload.phone = phone && String(phone).trim() ? String(phone).trim() : null;
+  if (notes !== undefined) payload.notes = notes && String(notes).trim() ? String(notes).trim() : null;
+  if (isActive !== undefined) payload.is_active = Boolean(isActive);
+  const data = await apiFetch(`/api/customers/${encodeURIComponent(customerId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return adaptCustomer(data && data.customer ? data.customer : data);
+}
+
+export async function checkCustomerDuplicate(name, excludeId = null) {
+  const params = new URLSearchParams({ name: String(name || "").trim() });
+  if (excludeId) params.set("exclude_id", String(excludeId));
+  return apiFetch(`/api/customers/check-duplicate?${params.toString()}`);
+}
+
+async function postCustomerLedgerEntry(
+  customerId,
+  entryType,
+  { amount, description = null, transactionDate = null, idempotencyKey = null },
+) {
+  const payload = {
+    amount: String(amount || "").trim(),
+    description: description && String(description).trim() ? String(description).trim() : null,
+    transaction_date: transactionDate && String(transactionDate).trim() ? String(transactionDate).trim() : null,
+  };
+  const headers = {};
+  if (idempotencyKey && String(idempotencyKey).trim()) {
+    headers["Idempotency-Key"] = String(idempotencyKey).trim();
+  }
+  return apiFetch(`/api/customers/${encodeURIComponent(customerId)}/${entryType}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function addCustomerCredit(customerId, entry) {
+  return postCustomerLedgerEntry(customerId, "credit", entry);
+}
+
+export async function addCustomerPayment(customerId, entry) {
+  return postCustomerLedgerEntry(customerId, "payment", entry);
 }
 
 export function sortCustomersByBalance(customers) {
@@ -149,8 +273,10 @@ export function adaptLedgerEntry(e) {
     type,
     amount: pickNum(e, ["amount", "value", "total"]),
     description: Array.isArray(items) ? items.join(", ") : (items || ""),
-    date: pickStr(e, ["date", "timestamp", "created_at", "datetime", "time"]),
+    date: pickStr(e, ["transaction_date", "date", "timestamp", "created_at", "datetime", "time"]),
     isVoided: e.is_voided === true || e.is_voided === 1,
+    voidedAt: pickStr(e, ["voided_at"], ""),
+    voidReason: pickStr(e, ["void_reason"], ""),
   };
 }
 
@@ -159,17 +285,226 @@ export function ledgerEntryClass(entry) {
   return `ledger-entry ${typeClass}${entry.isVoided ? " entry-voided" : ""}`;
 }
 
+// ---- Purchase Reminders --------------------------------------------------
+
+export async function getReminders(filter = "pending") {
+  const opts =
+    typeof filter === "string"
+      ? { status: filter, reminderDate: "" }
+      : (filter || {});
+  const params = new URLSearchParams();
+  if (opts.status && opts.status !== "all") {
+    params.set("status", String(opts.status));
+  }
+  if (opts.reminderDate && String(opts.reminderDate).trim()) {
+    params.set("reminder_date", String(opts.reminderDate).trim());
+  }
+  const qs = params.toString();
+  const data = await apiFetch(`/api/reminders${qs ? `?${qs}` : ""}`);
+  return Array.isArray(data?.reminders) ? data.reminders : [];
+}
+
+export async function createReminder({
+  itemName,
+  quantity,
+  unit,
+  reminderDate,
+  notes,
+  confirmDuplicate = false,
+} = {}) {
+  const trimmedName = String(itemName || "").trim();
+  if (!trimmedName) {
+    throw new Error("ITEM_NAME_REQUIRED");
+  }
+  const body = { item_name: trimmedName };
+  if (quantity !== undefined && quantity !== null && String(quantity).trim() !== "") {
+    body.quantity = String(quantity).trim();
+  }
+  if (unit !== undefined && unit !== null && String(unit).trim() !== "") {
+    body.unit = String(unit).trim();
+  }
+  if (reminderDate !== undefined && reminderDate !== null && String(reminderDate).trim() !== "") {
+    body.reminder_date = String(reminderDate).trim();
+  }
+  if (notes !== undefined && notes !== null && String(notes).trim() !== "") {
+    body.notes = String(notes).trim();
+  }
+  if (confirmDuplicate) {
+    body.confirm_duplicate = true;
+  }
+  const data = await apiFetch("/api/reminders", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return data?.reminder || null;
+}
+
+export async function updateReminder(reminderId, patch = {}) {
+  const numericId = Number(reminderId);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("INVALID_REMINDER_ID");
+  }
+  const data = await apiFetch(`/api/reminders/${encodeURIComponent(numericId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  return data?.reminder || null;
+}
+
+// ---- Customer Orders -----------------------------------------------------
+
+export async function getOrders({
+  customerId,
+  status,
+  requiredDate,
+  scope,
+  q,
+} = {}) {
+  const params = new URLSearchParams();
+  if (customerId !== undefined && customerId !== null && String(customerId).trim() !== "") {
+    params.set("customer_id", String(customerId));
+  }
+  if (status && status !== "all") {
+    params.set("status", String(status));
+  }
+  if (requiredDate && String(requiredDate).trim()) {
+    params.set("required_date", String(requiredDate).trim());
+  }
+  if (scope && scope !== "all") {
+    params.set("scope", String(scope));
+  }
+  if (q && String(q).trim()) {
+    params.set("q", String(q).trim());
+  }
+  const qs = params.toString();
+  const data = await apiFetch(`/api/orders${qs ? `?${qs}` : ""}`);
+  return Array.isArray(data?.orders) ? data.orders : [];
+}
+
+export async function getOrder(orderId) {
+  const numericId = Number(orderId);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("INVALID_ORDER_ID");
+  }
+  const data = await apiFetch(`/api/orders/${encodeURIComponent(numericId)}`);
+  return data?.order || null;
+}
+
+export async function updateOrder(orderId, patch = {}) {
+  const numericId = Number(orderId);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("INVALID_ORDER_ID");
+  }
+  const data = await apiFetch(`/api/orders/${encodeURIComponent(numericId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  return data?.order || null;
+}
+
+export async function cancelOrder(orderId) {
+  const numericId = Number(orderId);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("INVALID_ORDER_ID");
+  }
+  const data = await apiFetch(`/api/orders/${encodeURIComponent(numericId)}/cancel`, {
+    method: "POST",
+  });
+  return data?.order || null;
+}
+
+export async function deleteOrder(orderId) {
+  const numericId = Number(orderId);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("INVALID_ORDER_ID");
+  }
+  return apiFetch(`/api/orders/${encodeURIComponent(numericId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function createOrder({
+  customerId,
+  customerName,
+  customerPhone,
+  items,
+  orderDate,
+  requiredDate,
+  notes,
+  specialInstructions,
+  confirm = true,
+} = {}) {
+  const hasCustomerId =
+    customerId !== undefined && customerId !== null && String(customerId).trim() !== "";
+  const numericCustomerId = hasCustomerId ? Number(customerId) : null;
+  if (hasCustomerId && (!Number.isInteger(numericCustomerId) || numericCustomerId <= 0)) {
+    throw new Error("CUSTOMER_REQUIRED");
+  }
+  const trimmedGuestName = String(customerName || "").trim();
+  if (!hasCustomerId && !trimmedGuestName) {
+    throw new Error("CUSTOMER_REQUIRED");
+  }
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error("ORDER_ITEMS_REQUIRED");
+  }
+  const normalizedItems = items.map((item) => {
+    const out = {
+      item_name: String(item.item_name || item.itemName || "").trim(),
+      quantity: String(item.quantity ?? "").trim(),
+    };
+    if (item.unit && String(item.unit).trim()) {
+      out.unit = String(item.unit).trim();
+    }
+    const unitPrice = item.unit_price ?? item.unitPrice;
+    if (unitPrice !== undefined && unitPrice !== null && String(unitPrice).trim() !== "") {
+      out.unit_price = String(unitPrice).trim();
+    }
+    return out;
+  });
+  const body = {
+    items: normalizedItems,
+    confirm: Boolean(confirm),
+  };
+  if (hasCustomerId) {
+    body.customer_id = numericCustomerId;
+  } else {
+    body.customer_name = trimmedGuestName;
+    if (customerPhone && String(customerPhone).trim()) {
+      body.customer_phone = String(customerPhone).trim();
+    }
+  }
+  if (orderDate && String(orderDate).trim()) {
+    body.order_date = String(orderDate).trim();
+  }
+  if (requiredDate && String(requiredDate).trim()) {
+    body.required_date = String(requiredDate).trim();
+  }
+  if (notes && String(notes).trim()) {
+    body.notes = String(notes).trim();
+  }
+  if (specialInstructions && String(specialInstructions).trim()) {
+    body.special_instructions = String(specialInstructions).trim();
+  }
+  const data = await apiFetch("/api/orders", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return data?.order || null;
+}
+
 // ---- Voice ---------------------------------------------------------------
 // POST /api/voice returns a response envelope; transaction data is in result.
-export async function postVoice(audioBlob, { pendingId, language } = {}) {
+export async function postVoice(audioBlob, { pendingId, language, activeSection } = {}) {
   const formData = new FormData();
   const contentType = audioBlob.type || "application/octet-stream";
   const filename = audioBlob.name || `voice.${audioFileExtension(contentType)}`;
   formData.append("audio_file", audioBlob, filename);
-  if (pendingId !== undefined && pendingId !== null) {
-    formData.append("pending_id", String(pendingId));
+  const normalizedPendingId = normalizePendingId(pendingId);
+  if (normalizedPendingId !== null) {
+    formData.append("pending_id", String(normalizedPendingId));
   }
   if (language) formData.append("language", language);
+  if (activeSection) formData.append("active_section", String(activeSection));
   try {
     const data = await apiFetch("/api/voice", {
       method: "POST",
@@ -186,15 +521,31 @@ export async function postVoice(audioBlob, { pendingId, language } = {}) {
 
 // ---- Text ----------------------------------------------------------------
 // POST /api/text
-// Sends: { text: string }
+// Sends: { text: string, pending_id?: number }
 // Returns: same shape as /api/voice.
 
-export async function postText(text) {
+export async function postText(text, { pendingId, activeSection } = {}) {
+  const payload = { text };
+  const normalizedPendingId = normalizePendingId(pendingId);
+  if (normalizedPendingId !== null) {
+    payload.pending_id = normalizedPendingId;
+  }
+  if (activeSection) {
+    payload.active_section = String(activeSection);
+  }
   const data = await apiFetch("/api/text", {
     method: "POST",
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(payload),
   });
   return adaptBackendVoiceResponse(data);
+}
+
+function normalizePendingId(pendingId) {
+  if (pendingId === undefined || pendingId === null) return null;
+  const trimmed = String(pendingId).trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) return null;
+  const numeric = Number(trimmed);
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
 }
 
 // Adapt either the voice envelope or the direct pipeline response from /api/text.
@@ -209,9 +560,13 @@ export function adaptBackendVoiceResponse(data) {
   const customer = result.customer && typeof result.customer === "object"
     ? result.customer
     : {};
-  const state = normalizeState(
-    pickStr(result, ["interaction_state", "state", "status"], ""),
-  );
+  const matches = Array.isArray(result.matches) ? result.matches : [];
+  const rawState = pickStr(result, ["interaction_state", "state", "status"], "");
+  const normalizedRawState = rawState.toLowerCase().replace(/[-\s]/g, "_");
+  const state =
+    normalizedRawState === "clarification_required"
+      ? (matches.length > 0 ? "customer_disambiguation" : "clarification")
+      : normalizeState(rawState);
   const rawType = pickStr(
     transaction,
     ["transaction_type", "type", "entry_type"],
@@ -247,6 +602,10 @@ export function adaptBackendVoiceResponse(data) {
     pendingId: pickStr(result, ["pending_id", "pendingId"], null),
     transactionId: pickStr(result, ["transaction_id"], null),
     intent: pickStr(result, ["intent"], ""),
+    missingField: pickStr(result, ["missing_field"], ""),
+    matches,
+    duplicates: Array.isArray(result.duplicates) ? result.duplicates : [],
+    proposedItems: Array.isArray(result.proposed_items) ? result.proposed_items : [],
     customerName: pickStr(
       customer,
       ["customer_name", "name"],
@@ -271,13 +630,16 @@ export function adaptBackendVoiceResponse(data) {
 
 function normalizeState(s) {
   const v = String(s || "").toLowerCase().replace(/[-\s]/g, "_");
+  if (v === "purchase_duplicate_confirmation") {
+    return "purchase_duplicate_confirmation";
+  }
   if (v === "customer_creation_confirmation" || v === "create_customer" || v === "new_customer") {
     return "customer_creation_confirmation";
   }
   if (v === "confirmation_required" || v === "transaction_confirmation" || v === "confirmation" || v === "confirm") {
     return "transaction_confirmation";
   }
-  if (["confirmed", "cancelled", "voided", "success", "ok", "done", "completed", "balance", "daily_summary"].includes(v)) {
+  if (["confirmed", "cancelled", "voided", "success", "ok", "done", "completed", "balance", "daily_summary", "purchase_items_added", "purchase_item_updated", "order_created", "order_updated", "orders_list"].includes(v)) {
     return "success";
   }
   return "error";
@@ -301,14 +663,78 @@ export async function postCancel(pendingId) {
   return adaptActionResult(data);
 }
 
+// POST /api/pending/{pending_id}/customer
+export async function postSelectPendingCustomer(pendingId, customerId) {
+  const normalizedPendingId = normalizePendingId(pendingId);
+  if (normalizedPendingId === null) {
+    throw new Error("PENDING_ID_REQUIRED");
+  }
+  const numericCustomerId = Number(customerId);
+  if (!Number.isInteger(numericCustomerId) || numericCustomerId <= 0) {
+    throw new Error("CUSTOMER_REQUIRED");
+  }
+  const data = await apiFetch(
+    `/api/pending/${encodeURIComponent(normalizedPendingId)}/customer`,
+    {
+      method: "POST",
+      body: JSON.stringify({ customer_id: numericCustomerId }),
+    },
+  );
+  return adaptActionResult(data);
+}
+
+// PATCH /api/pending/{pending_id}
+export async function patchPending(
+  pendingId,
+  { customerId, transactionType, amount, description } = {},
+) {
+  const normalizedPendingId = normalizePendingId(pendingId);
+  if (normalizedPendingId === null) {
+    throw new Error("PENDING_ID_REQUIRED");
+  }
+  const body = {};
+  if (customerId !== undefined && customerId !== null) {
+    const numericCustomerId = Number(customerId);
+    if (!Number.isInteger(numericCustomerId) || numericCustomerId <= 0) {
+      throw new Error("CUSTOMER_REQUIRED");
+    }
+    body.customer_id = numericCustomerId;
+  }
+  if (transactionType !== undefined && transactionType !== null) {
+    body.transaction_type = String(transactionType);
+  }
+  if (amount !== undefined && amount !== null) {
+    body.amount = typeof amount === "number" ? String(amount) : String(amount).trim();
+  }
+  if (description !== undefined) {
+    body.description =
+      description === null ? null : String(description).trim() || null;
+  }
+  const data = await apiFetch(
+    `/api/pending/${encodeURIComponent(normalizedPendingId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    },
+  );
+  return adaptActionResult(data);
+}
+
 // POST /api/undo
-export async function postUndo(customerId) {
+export async function postUndo(customerId, { expectedTransactionId = null, reason = null } = {}) {
   if (!Number.isInteger(Number(customerId)) || Number(customerId) <= 0) {
     throw new Error("CUSTOMER_REQUIRED");
   }
+  const body = { customer_id: Number(customerId) };
+  if (Number.isInteger(Number(expectedTransactionId)) && Number(expectedTransactionId) > 0) {
+    body.expected_transaction_id = Number(expectedTransactionId);
+  }
+  if (reason && String(reason).trim()) {
+    body.reason = String(reason).trim();
+  }
   const data = await apiFetch("/api/undo", {
     method: "POST",
-    body: JSON.stringify({ customer_id: Number(customerId) }),
+    body: JSON.stringify(body),
   });
   return adaptActionResult(data);
 }
