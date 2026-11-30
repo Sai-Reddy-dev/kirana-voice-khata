@@ -792,6 +792,19 @@ function setLanguage(lang, { persist = true } = {}) {
   }
   updateOnlineStatus();
   updateVoiceContextUi();
+  if (el.customerList && Array.isArray(App.customers) && App.customers.length > 0) {
+    renderCustomers(App.customers);
+  }
+  if (el.reminderList && Array.isArray(App.reminders) && App.reminders.length > 0) {
+    renderReminders(App.reminders);
+  }
+  if (el.orderList && Array.isArray(App.orders) && App.orders.length > 0) {
+    renderOrders(App.orders);
+  }
+  updateOrdClearSelectedBtn();
+  if (App.currentLedger && App.view === "ledger") {
+    renderLedger(App.currentLedger, App.ledgerCustomerName);
+  }
 }
 
 // ---- AppShell navigation & GlobalVoicePanel ------------------------------
@@ -1910,7 +1923,7 @@ function renderCustomers(list) {
   el.customersCount.textContent = sorted.length;
 
   if (sorted.length === 0) {
-    el.customerList.innerHTML = `<p class="empty-state">${t.noCustomers}<br><small>${t.noCustomersEn}</small></p>`;
+    el.customerList.innerHTML = `<p class="empty-state">${escapeHtml(L(t.noCustomers, t.noCustomersEn))}</p>`;
     return;
   }
 
@@ -1919,9 +1932,9 @@ function renderCustomers(list) {
       const bal = c.balance;
       const balClass = bal === null ? "balance-unavailable"
         : bal > 0 ? "has-dues" : bal < 0 ? "has-credit" : "zero-dues";
-      const balText = bal === null ? t.unavailable : bal === 0 ? t.noDues : formatRupees(bal);
+      const balText = bal === null ? t.unavailable : bal === 0 ? L(t.noDues, "No dues") : formatRupees(bal);
       const archivedTag = c.isActive === false
-        ? `<span class="customer-archived-badge">${escapeHtml(t.archivedBadge)}</span>`
+        ? `<span class="customer-archived-badge">${escapeHtml(L(t.archivedBadge, "Archived"))}</span>`
         : "";
       const phoneMeta = c.phone
         ? `<span class="customer-meta">${escapeHtml(c.phone)}</span>`
@@ -2320,12 +2333,13 @@ async function refreshSelectedLedger(customerId) {
 }
 
 function renderLedger(ledger, fallbackName) {
+  App.currentLedger = ledger;
   const name = ledger.customerName || fallbackName || "";
   el.ledgerName.textContent = name;
   const bal = ledger.balance;
   const balClass = bal === null ? "balance-unavailable"
     : bal > 0 ? "has-dues" : bal < 0 ? "has-credit" : "zero-dues";
-  el.ledgerBalance.textContent = bal === null ? t.unavailable : bal === 0 ? t.noDues : formatRupees(bal);
+  el.ledgerBalance.textContent = bal === null ? t.unavailable : bal === 0 ? L(t.noDues, "No dues") : formatRupees(bal);
   el.ledgerBalance.className = `ledger-balance-value ${balClass}`;
 
   const entries = ledger.entries || [];
@@ -2335,25 +2349,24 @@ function renderLedger(ledger, fallbackName) {
     el.btnLedgerUndo.disabled = activeEntries.length === 0;
   }
   if (entries.length === 0) {
-    el.ledgerList.innerHTML = `<p class="empty-state">${t.noTransactions}<br><small>${t.noTransactionsEn}</small></p>`;
+    el.ledgerList.innerHTML = `<p class="empty-state">${escapeHtml(L(t.noTransactions, t.noTransactionsEn))}</p>`;
     return;
   }
 
   el.ledgerList.innerHTML = entries
     .map((e) => {
       const isCredit = e.type === "credit";
-      const typeLabel = isCredit ? t.credit : t.payment;
-      const typeEn = isCredit ? t.creditEn : t.paymentEn;
+      const typeLabel = L(isCredit ? t.credit : t.payment, isCredit ? t.creditEn : t.paymentEn);
       const sign = isCredit ? "+" : "-";
       const entryClass = ledgerEntryClass(e);
       const dateStr = formatDateShortTe(e.date);
       const voidAudit = e.isVoided && (e.voidReason || e.voidedAt)
-        ? `<div class="entry-date">${escapeHtml(t.voidedEn)}: ${escapeHtml(e.voidReason || "")}${e.voidedAt ? ` (${escapeHtml(formatDateShortTe(e.voidedAt))})` : ""}</div>`
+        ? `<div class="entry-date">${escapeHtml(L(t.voided, t.voidedEn))}: ${escapeHtml(e.voidReason || "")}${e.voidedAt ? ` (${escapeHtml(formatDateShortTe(e.voidedAt))})` : ""}</div>`
         : "";
       return `
-        <div class="${entryClass}"${e.isVoided ? ' aria-label="' + escapeHtml(t.voided) + '"' : ""}>
+        <div class="${entryClass}"${e.isVoided ? ' aria-label="' + escapeHtml(L(t.voided, t.voidedEn)) + '"' : ""}>
           <div class="entry-top">
-            <span class="entry-type">${escapeHtml(typeLabel)} <small>${escapeHtml(typeEn)}</small>${e.isVoided ? ` <span class="entry-voided-label">${escapeHtml(t.voided)} · ${escapeHtml(t.voidedEn)}</span>` : ""}</span>
+            <span class="entry-type">${escapeHtml(typeLabel)}${e.isVoided ? ` <span class="entry-voided-label">${escapeHtml(L(t.voided, t.voidedEn))}</span>` : ""}</span>
             <span class="entry-amount">${sign}${formatRupees(e.amount).replace("-", "")}</span>
           </div>
           ${e.description ? `<div class="entry-desc">${escapeHtml(e.description)}</div>` : ""}
@@ -2479,7 +2492,7 @@ function renderReminders(items) {
   if (!el.reminderList) return;
   if (el.remindersCount) el.remindersCount.textContent = String(items.length);
   if (items.length === 0) {
-    el.reminderList.innerHTML = `<p class="empty-state">${t.purchaseEmpty}<br><small>${t.purchaseEmptyEn}</small></p>`;
+    el.reminderList.innerHTML = `<p class="empty-state">${escapeHtml(L(t.purchaseEmpty, t.purchaseEmptyEn))}</p>`;
     return;
   }
   el.reminderList.innerHTML = items
@@ -2491,18 +2504,18 @@ function renderReminders(items) {
       if (rem.notes) metaParts.push(rem.notes);
       const badgeHtml =
         rem.status === "completed"
-          ? `<span class="reminder-status-badge reminder-status-completed">${escapeHtml(t.purchaseStatusCompleted)}</span>`
+          ? `<span class="reminder-status-badge reminder-status-completed">${escapeHtml(L("కొన్నది", t.purchaseStatusCompleted))}</span>`
           : rem.status === "cancelled"
-            ? `<span class="reminder-status-badge reminder-status-cancelled">${escapeHtml(t.purchaseStatusCancelled)}</span>`
+            ? `<span class="reminder-status-badge reminder-status-cancelled">${escapeHtml(L("రద్దు", t.purchaseStatusCancelled))}</span>`
             : "";
       const pendingActions =
         rem.status === "pending"
           ? `
             <button class="reminder-done-btn" type="button" data-reminder-id="${escapeHtml(rem.id)}">
-              ✓ ${escapeHtml(t.purchaseDoneBtnEn)}
+              ✓ ${escapeHtml(L("కొన్నాను", t.purchaseDoneBtnEn))}
             </button>
             <button class="reminder-cancel-btn" type="button" data-reminder-id="${escapeHtml(rem.id)}">
-              ✕ ${escapeHtml(t.purchaseCancelBtnEn)}
+              ✕ ${escapeHtml(L("రద్దు", t.purchaseCancelBtnEn))}
             </button>
           `
           : "";
@@ -2515,7 +2528,7 @@ function renderReminders(items) {
           <div class="reminder-actions">
             ${pendingActions}
             <button class="reminder-edit-btn" type="button" data-reminder-id="${escapeHtml(rem.id)}">
-              ✎ ${escapeHtml(t.purchaseEditBtnEn)}
+              ✎ ${escapeHtml(L("సవరించు", t.purchaseEditBtnEn))}
             </button>
           </div>
         </div>
@@ -2872,9 +2885,20 @@ function renderOrders(list) {
   }
   updateOrdClearSelectedBtn();
   if (list.length === 0) {
-    el.orderList.innerHTML = `<p class="empty-state">${t.ordersEmpty}<br><small>${t.ordersEmptyEn}</small></p>`;
+    el.orderList.innerHTML = `<p class="empty-state">${escapeHtml(L(t.ordersEmpty, t.ordersEmptyEn))}</p>`;
     return;
   }
+  const statusLabel = (s) => {
+    const map = {
+      pending: L("పెండింగ్", "Pending"),
+      packed: L("ప్యాక్", "Packed"),
+      ready: L("సిద్ధం", "Ready"),
+      delivered: L("డెలివరీ", "Delivered"),
+      cancelled: L("రద్దు", "Cancelled"),
+      draft: L("డ్రాఫ్ట్", "Draft"),
+    };
+    return map[s] || s;
+  };
   el.orderList.innerHTML = list
     .map((ord) => {
       const itemsText = (ord.items || [])
@@ -2883,10 +2907,10 @@ function renderOrders(list) {
       const customerHeader = ord.customer_phone
         ? `${ord.customer_name || "-"} (${ord.customer_phone})`
         : (ord.customer_name || "-");
-      const statusBadge = `<span class="ord-status-badge ord-status-${escapeHtml(ord.status)}">${escapeHtml(ord.status)}</span>`;
+      const statusBadge = `<span class="ord-status-badge ord-status-${escapeHtml(ord.status)}">${escapeHtml(statusLabel(ord.status))}</span>`;
       const metaParts = [ord.order_number];
-      if (ord.order_date) metaParts.push(`Order: ${ord.order_date}`);
-      if (ord.required_date) metaParts.push(`Due: ${ord.required_date}`);
+      if (ord.order_date) metaParts.push(`${L("ఆర్డర్", "Order")}: ${ord.order_date}`);
+      if (ord.required_date) metaParts.push(`${L("తేదీ", "Due")}: ${ord.required_date}`);
       if (ord.notes) metaParts.push(ord.notes);
       if (ord.special_instructions) metaParts.push(`★ ${ord.special_instructions}`);
       if (ord.total_amount !== null && ord.total_amount !== undefined) {
@@ -2895,15 +2919,15 @@ function renderOrders(list) {
       const nextStatuses = ORDER_NEXT_STATUSES[ord.status] || [];
       const statusSelect = nextStatuses.length
         ? `<select class="ord-status-select" data-order-id="${escapeHtml(ord.id)}" aria-label="Change order status">
-            <option value="">${escapeHtml(ord.status)} ▾</option>
-            ${nextStatuses.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("")}
+            <option value="">${escapeHtml(statusLabel(ord.status))} ▾</option>
+            ${nextStatuses.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(statusLabel(s))}</option>`).join("")}
           </select>`
         : "";
       const cancelBtn = ord.status !== "cancelled"
-        ? `<button class="reminder-cancel-btn ord-cancel-btn" type="button" data-order-id="${escapeHtml(ord.id)}">✕ ${escapeHtml(t.orderCancelBtnEn)}</button>`
+        ? `<button class="reminder-cancel-btn ord-cancel-btn" type="button" data-order-id="${escapeHtml(ord.id)}">✕ ${escapeHtml(L("రద్దు", t.orderCancelBtnEn))}</button>`
         : "";
       const editBtn = ord.status !== "cancelled"
-        ? `<button class="reminder-edit-btn ord-edit-btn" type="button" data-order-id="${escapeHtml(ord.id)}">✎ ${escapeHtml(t.orderEditBtnEn)}</button>`
+        ? `<button class="reminder-edit-btn ord-edit-btn" type="button" data-order-id="${escapeHtml(ord.id)}">✎ ${escapeHtml(L("సవరించు", t.orderEditBtnEn))}</button>`
         : "";
       const deleteBtn = `<button class="reminder-cancel-btn ord-delete-btn" type="button" data-order-id="${escapeHtml(ord.id)}">🗑 ${escapeHtml(L("తొలగించు", "Delete"))}</button>`;
       const selectCheckbox = `<input type="checkbox" class="ord-select-checkbox" data-order-id="${escapeHtml(ord.id)}" aria-label="Select order ${escapeHtml(ord.order_number)}" ${App.selectedOrderIds.has(String(ord.id)) ? "checked" : ""} />`;
@@ -2921,7 +2945,7 @@ function renderOrders(list) {
             </div>
           </div>
           <div class="reminder-actions order-card-actions">
-            <button class="reminder-edit-btn ord-detail-btn" type="button" data-order-id="${escapeHtml(ord.id)}">${escapeHtml(t.orderDetailsBtnEn)}</button>
+            <button class="reminder-edit-btn ord-detail-btn" type="button" data-order-id="${escapeHtml(ord.id)}">${escapeHtml(L("వివరాలు", t.orderDetailsBtnEn))}</button>
             ${statusSelect}
             ${editBtn}
             ${cancelBtn}

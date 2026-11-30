@@ -294,10 +294,10 @@
                 </div>
                 <div class="reminders-toolbar">
                   <select id="rem-filter-status" class="text-input" aria-label="Filter purchase status">
-                    <option value="pending">బాకీ · Pending</option>
-                    <option value="completed">కొన్నవి · Purchased</option>
-                    <option value="cancelled">రద్దు · Cancelled</option>
-                    <option value="all">అన్నీ · All</option>
+                    <option value="pending" data-te="బాకీ" data-en="Pending">బాకీ</option>
+                    <option value="completed" data-te="కొన్నవి" data-en="Purchased">కొన్నవి</option>
+                    <option value="cancelled" data-te="రద్దు" data-en="Cancelled">రద్దు</option>
+                    <option value="all" data-te="అన్నీ" data-en="All">అన్నీ</option>
                   </select>
                   <input id="rem-filter-date" class="text-input" type="date" aria-label="Filter purchase date" />
                   <button id="btn-rem-clear-date" class="btn btn-secondary btn-sm" type="button">✕ Clear</button>
@@ -344,19 +344,19 @@
                   <input id="ord-search" class="text-input" type="text" placeholder="కస్టమర్ పేరు లేదా ఆర్డర్ నం వెతకండి... · Search by customer" autocomplete="off" />
                   <div class="reminders-toolbar">
                     <select id="ord-filter-scope" class="text-input" aria-label="Order date scope">
-                      <option value="all">అన్నీ · All Dates</option>
-                      <option value="today">ఈరోజు · Today</option>
-                      <option value="tomorrow">రేపు · Tomorrow</option>
-                      <option value="upcoming">రాబోయేవి · Upcoming</option>
+                      <option value="all" data-te="అన్ని తేదీలు" data-en="All Dates">అన్ని తేదీలు</option>
+                      <option value="today" data-te="ఈరోజు" data-en="Today">ఈరోజు</option>
+                      <option value="tomorrow" data-te="రేపు" data-en="Tomorrow">రేపు</option>
+                      <option value="upcoming" data-te="రాబోయేవి" data-en="Upcoming">రాబోయేవి</option>
                     </select>
                     <select id="ord-filter-status" class="text-input" aria-label="Order status filter">
-                      <option value="all">అన్ని స్థితులు · All Status</option>
-                      <option value="pending">పెండింగ్ · Pending</option>
-                      <option value="packed">ప్యాక్ చేసినవి · Packed</option>
-                      <option value="ready">సిద్ధం · Ready</option>
-                      <option value="delivered">డెలివరీ అయింది · Delivered</option>
-                      <option value="cancelled">రద్దు · Cancelled</option>
-                      <option value="draft">డ్రాఫ్ట్ · Draft</option>
+                      <option value="all" data-te="అన్ని స్థితులు" data-en="All Status">అన్ని స్థితులు</option>
+                      <option value="pending" data-te="పెండింగ్" data-en="Pending">పెండింగ్</option>
+                      <option value="packed" data-te="ప్యాక్ చేసినవి" data-en="Packed">ప్యాక్ చేసినవి</option>
+                      <option value="ready" data-te="సిద్ధం" data-en="Ready">సిద్ధం</option>
+                      <option value="delivered" data-te="డెలివరీ అయింది" data-en="Delivered">డెలివరీ అయింది</option>
+                      <option value="cancelled" data-te="రద్దు" data-en="Cancelled">రద్దు</option>
+                      <option value="draft" data-te="డ్రాఫ్ట్" data-en="Draft">డ్రాఫ్ట్</option>
                     </select>
                     <input id="ord-filter-date" class="text-input" type="date" aria-label="Filter by required date" />
                     <button id="btn-ord-clear-filters" class="btn btn-secondary btn-sm" type="button" data-te="✕ ఫిల్టర్లు" data-en="✕ Clear Filters">✕ ఫిల్టర్లు</button>
@@ -561,8 +561,8 @@
               <label class="modal-field">
                 <span>రకం · Type</span>
                 <select id="confirm-edit-type" class="text-input">
-                  <option value="credit">అప్పు (Credit)</option>
-                  <option value="payment">చెల్లింపు (Payment)</option>
+                  <option value="credit" data-te="అప్పు" data-en="Credit">అప్పు</option>
+                  <option value="payment" data-te="చెల్లింపు" data-en="Payment">చెల్లింపు</option>
                 </select>
               </label>
               <label class="modal-field">
