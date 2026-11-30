@@ -47,7 +47,8 @@ coverage
 **/coverage
 .nyc_output
 **/.nyc_output
-scripts
+scripts/*
+!scripts/seed_demo.py
 demo
 docs
 **/docs
