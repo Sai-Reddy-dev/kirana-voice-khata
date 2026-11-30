@@ -1,5 +1,7 @@
 # Kirana Voice Khata
 
+**Live Demo:** https://kirana-voice-khata.onrender.com/
+
 Kirana Voice Khata is a Telugu-friendly voice and text ledger demonstration.
 It is a challenge prototype, **not a production financial application**. Use
 fictional demo customers and transactions only. Do not enter real customer,
