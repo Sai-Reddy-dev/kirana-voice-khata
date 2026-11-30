@@ -2263,3 +2263,14 @@ html[data-lang="en"] .text-input-toggle-en {
   background: rgba(220, 38, 38, 0.12);
   color: var(--red-600);
 }
+
+.demo-notice-banner {
+  margin: 0 0 12px 0;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--green-50);
+  border: 1px solid rgba(27, 94, 32, 0.2);
+  color: var(--green-600);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
